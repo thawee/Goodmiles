@@ -1,0 +1,84 @@
+name: Android release
+
+'on':
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+          cache: gradle
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Test and build the release APK
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Sign and verify the APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 repository secret}"
+          : "${KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD repository secret}"
+          : "${KEY_ALIAS:?Set the ANDROID_KEY_ALIAS repository secret}"
+          : "${KEY_PASSWORD:?Set the ANDROID_KEY_PASSWORD repository secret}"
+
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          keystore="$(mktemp "$RUNNER_TEMP/goodmiles-keystore.XXXXXX")"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+
+          "$build_tools/zipalign" -P 16 -f 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/goodmiles-aligned.apk"
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$RUNNER_TEMP/Goodmiles.apk" "$RUNNER_TEMP/goodmiles-aligned.apk"
+          "$build_tools/apksigner" verify "$RUNNER_TEMP/Goodmiles.apk"
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="$RUNNER_TEMP/Goodmiles.apk"
+          if state="$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets \
+            --jq 'if .isDraft then "draft" elif any(.assets[]; .name == "Goodmiles.apk") then "complete" else "missing-apk" end')"; then
+            case "$state" in
+              draft)
+                gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+                gh release edit "$GITHUB_REF_NAME" --draft=false
+                ;;
+              complete)
+                echo "Release already has Goodmiles.apk."
+                ;;
+              missing-apk)
+                gh release upload "$GITHUB_REF_NAME" "$apk"
+                ;;
+            esac
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag --generate-notes
+          fi

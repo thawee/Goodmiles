@@ -17,6 +17,28 @@ export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/temurin-21.0.12.1/Conten
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. The unit tests cover the strip status order, the speed warning's timing, the rule that a missing reading shows `--`, never 0, and the Hyundai readings test's command allowlist and restore.
 
+## GitHub releases
+
+Add these repository secrets under **Settings → Secrets and variables → Actions**.
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64 encoding of your Android signing keystore. On macOS, run `base64 -i goodmiles-release.jks`. |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
+
+Keep the signing keystore backed up. Android requires the same signing certificate to update an existing installation, including head units running a pilot build.
+
+Update `versionCode` and `versionName` in `app/build.gradle` as needed, then push a version tag from the commit you want to ship.
+
+```sh
+git tag -a v0.7.8-pilot -m "Goodmiles 0.7.8-pilot"
+git push origin v0.7.8-pilot
+```
+
+The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` to the GitHub release for that tag.
+
 ## Emulator
 
 Two emulators are set up at 1280 × 720, landscape, 160 dpi. `H1_Android10` runs Android 10 (API 29), the same version as the head unit. `H1_HeadUnit` runs API 34 and checks that newer Android behaves the same. Run one at a time.
