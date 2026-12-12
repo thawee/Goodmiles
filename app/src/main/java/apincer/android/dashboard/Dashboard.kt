@@ -80,15 +80,16 @@ enum class StripCorner(val label: String, val gravity: Int) {
     }
 }
 
-/** A reading the owner can show on the strip. The status always shows, so with none chosen the block is the status alone. */
+/** A reading the owner can show on the strip alongside status and active temperature warnings. */
 enum class StripReading(val label: String) {
     Coolant("Coolant"), Atf("ATF"), Economy("Economy"), Speed("Speed");
 
     companion object {
-        /** A missing pref means every reading, as before the choice existed; a saved empty set means the status alone. */
-        fun parse(saved: Set<String>?): Set<StripReading> = saved?.let(::named) ?: entries.toSet()
+        val defaults = setOf(Coolant, Atf, Speed)
 
-        /** What the `readings` launch extra takes, such as `Coolant,Speed`; `none` leaves the status alone. */
+        fun parse(saved: Set<String>?): Set<StripReading> = saved?.let(::named) ?: defaults
+
+        /** What the `readings` launch extra takes, such as `Coolant,Speed`; `none` hides routine readings. */
         fun extra(value: String): Set<StripReading> = named(value.split(','))
 
         private fun named(names: Collection<String>) = entries.filter { it.name in names }.toSet()
@@ -100,7 +101,7 @@ object Dashboard {
     val source = MutableStateFlow<Source>(Source.Demo)
     val scenario = MutableStateFlow(Scenario.Parked)
     val stripCorner = MutableStateFlow(StripCorner.TopRight)
-    val stripReadings = MutableStateFlow(StripReading.entries.toSet())
+    val stripReadings = MutableStateFlow(StripReading.defaults)
     /** The strip steps aside while the full app is in front, since Drive shows the same readings. */
     val appInFront = MutableStateFlow(false)
     /** Android file pickers need the full screen, including the strip's usual touch area. */
@@ -155,16 +156,17 @@ object Dashboard {
     }
 
     fun confirmParked() {
-        motion.value = motion.value.parked()
+        if (source.value == Source.Demo) return
+        val (vehicleSpeed, gpsSpeed) = speeds(SystemClock.elapsedRealtime())
+        motion.updateAndGet { it.confirmParked(guardSpeed(vehicleSpeed, gpsSpeed)) }
     }
 
-    /**
-     * The adapter is chosen on a screen that is only open while stopped, so the choice also confirms the van is parked.
-     * Otherwise the new link would start locked and send the owner back to Drive before it connects.
-     */
     fun setSource(context: Context, s: Source) {
-        motion.value = MotionGuard().parked()
+        if (source.value == s) return
+        motion.value = MotionGuard()
+        vehicle.value = null
         source.value = s
+        publish(read(SystemClock.elapsedRealtime()))
         prefs(context).edit().apply { Source.saved(s)?.let { putString(SOURCE, it) } ?: remove(SOURCE) }.apply()
     }
 
@@ -195,6 +197,7 @@ object Dashboard {
     }
 
     fun chooseCar(context: Context, id: Long) {
+        motion.value = MotionGuard()
         vehicle.value = null
         publish(read(SystemClock.elapsedRealtime()))
         carId.value = id

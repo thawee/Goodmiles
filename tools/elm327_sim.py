@@ -90,7 +90,9 @@ class Van:
             values[0x0F] = bytes([34 + 40])
         if self.args.h1:
             values[0x10] = int((10 + speed / 4) * 100).to_bytes(2, "big")
+            values[0x23] = (0 if self.args.engine_off else int(3250 + speed * 100)).to_bytes(2, "big")
             values[0x33] = bytes([100])
+            values[0x42] = (12_500 if self.args.engine_off else 13_800).to_bytes(2, "big")
             values[0x46] = bytes([31 + 40])
         return values.get(p)
 

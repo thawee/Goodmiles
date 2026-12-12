@@ -36,14 +36,15 @@ class StripCornerTest {
     }
 
     @Test
-    fun noSavedReadingsMeansEveryReading() = assertEquals(StripReading.entries.toSet(), StripReading.parse(null))
+    fun noSavedReadingsDefaultsToSpeedAndTemperatures() =
+        assertEquals(setOf(StripReading.Speed, StripReading.Coolant, StripReading.Atf), StripReading.parse(null))
 
     @Test
-    fun aSavedEmptySetStaysTheStatusAlone() = assertEquals(emptySet<StripReading>(), StripReading.parse(emptySet()))
+    fun aSavedEmptySetStaysEmpty() = assertEquals(emptySet<StripReading>(), StripReading.parse(emptySet()))
 
     @Test
     fun savedReadingsReadBackAndUnknownNamesAreDropped() =
-        assertEquals(setOf(StripReading.Coolant, StripReading.Speed), StripReading.parse(setOf("Coolant", "Speed", "Boost")))
+        assertEquals(setOf(StripReading.Coolant, StripReading.Economy), StripReading.parse(setOf("Coolant", "Economy", "Boost")))
 
     @Test
     fun readingsExtraTakesNamesAndNone() {

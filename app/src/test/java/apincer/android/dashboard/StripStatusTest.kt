@@ -47,14 +47,14 @@ class StripStatusTest {
     }
 
     @Test
-    fun overSpeedFromGpsBeatsConnectionLost() = assertEquals(
-        Status("Over 100 km/h", Level.Fault),
+    fun overSpeedFromGpsShowsAlongsideConnectionLost() = assertEquals(
+        Status("Vehicle connection lost · Over 100 km/h", Level.Fault),
         stripStatus(base.copy(link = Link.Lost, overLimitKmh = 100, speedFrom = SpeedSource.Gps)),
     )
 
     @Test
-    fun overSpeedFromGpsBeatsConnecting() = assertEquals(
-        Status("Over 100 km/h", Level.Fault),
+    fun overSpeedFromGpsShowsAlongsideConnecting() = assertEquals(
+        Status("Connecting · Over 100 km/h", Level.Fault),
         stripStatus(base.copy(link = Link.Connecting, overLimitKmh = 100, speedFrom = SpeedSource.Gps)),
     )
 

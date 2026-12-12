@@ -112,4 +112,42 @@ class CarTest {
         assertTrue(CarRow.H1.isHyundai && h1.isHyundai && h1.copy(name = "hyundai starex").isHyundai)
         assertTrue(!golf.isHyundai && !CarRow.New.isHyundai)
     }
+
+    @Test
+    fun thailandH1OilAndAutomaticFluidUseTheLocalSchedule() {
+        val thailand = h1.copy(maintenanceProfile = CarRow.H1_THAILAND_A2)
+        assertEquals(Schedule(10_000, 6), suggested("Engine oil", thailand))
+        assertEquals(Schedule(10_000, 6), suggested("Oil filter", thailand))
+        assertEquals(Schedule(40_000, 24), suggested("Gearbox fluid", thailand))
+        assertEquals(suggested("Engine oil", thailand), suggested("Engine oil", thailand.copy(name = "Camper")))
+    }
+
+    @Test
+    fun thailandH1UsesOnlyReplacementRowsSupportedByTheLocalSheet() {
+        val thailand = h1.copy(maintenanceProfile = CarRow.H1_THAILAND_A2)
+        for (name in listOf("Air filter", "Coolant", "Differential oil")) assertEquals(Schedule(40_000, 24), suggested(name, thailand))
+        for (name in listOf("Cabin air filter", "Fuel filter", "Brake fluid")) assertEquals(Schedule(30_000, 18), suggested(name, thailand))
+        for (name in listOf("Drive belt", "Brake pads", "Tires", "Tire rotation", "Starter battery")) assertEquals(null, suggested(name, thailand))
+    }
+
+    @Test
+    fun anH1NameOrIncompatibleDrivetrainDoesNotConfirmTheThailandProfile() {
+        assertEquals(null, suggested("Engine oil", h1))
+        assertEquals(null, suggested("Gearbox fluid", CarRow.H1))
+        val thailand = h1.copy(maintenanceProfile = CarRow.H1_THAILAND_A2)
+        assertEquals(null, suggested("Engine oil", thailand.copy(fuel = Fuel.Petrol)))
+        assertEquals(null, suggested("Gearbox fluid", thailand.copy(gearbox = Gearbox.Manual)))
+        assertEquals(Schedule(10_000, 12), suggested("Engine oil", golf))
+    }
+
+    @Test
+    fun confirmingTheThailandProfileLeavesEverySavedScheduleAndRecordItemInPlace() {
+        val current = rows(earlierBuild).map { row ->
+            row.copy(everyKm = 7_500, everyMonths = 5, soonKm = 500, soonDays = 14)
+        }
+        val thailand = h1.copy(maintenanceProfile = CarRow.H1_THAILAND_A2)
+        val change = itemChange(current, current.map { it.id }.toSet(), thailand.serviceItems)
+        assertTrue(change.add.isEmpty() && change.remove.isEmpty())
+        assertEquals(current.associate { it.id to it.position }, change.positions)
+    }
 }

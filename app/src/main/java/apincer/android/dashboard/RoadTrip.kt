@@ -1,0 +1,42 @@
+package apincer.android.dashboard
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import java.time.LocalDate
+
+enum class PreTripCheck(val title: String, val detail: String) {
+    Tires("Cold tires and spare", "Check cold pressures against the vehicle placard, including the spare. Inspect tread, cuts and bulges."),
+    Oil("Engine oil level", "With the engine off on level ground, check the dipstick using the owner's manual procedure."),
+    Coolant("Cold coolant level", "Check the reservoir when the engine is cold. Never open a hot cooling-system cap."),
+    BrakeFluid("Brake fluid", "Check the reservoir level. A low level or leak needs attention before the trip."),
+    BeltsHoses("Belts and hoses", "With the engine off and cool, inspect accessible belts and hoses for cracks, damage and leaks."),
+}
+
+/** A level check does not reset a service interval. Latest check only, with vehicle deletion handled by the database. */
+@Entity(
+    tableName = "pretrip_check",
+    primaryKeys = ["carId", "item"],
+    foreignKeys = [ForeignKey(CarRow::class, ["id"], ["carId"], onDelete = ForeignKey.CASCADE)],
+)
+data class PreTripCheckRow(val carId: Long, val item: String, val epochDay: Long)
+
+data class RefuelDistance(val distanceKm: Int?, val detail: String)
+
+/** Uses the newest dated refuel, including partial fills. An old reading is labelled with its observation date. */
+fun distanceSinceRefuel(carId: Long, fillUps: List<FillUpRow>, odometer: OdometerRow?, today: LocalDate?): RefuelDistance {
+    val refuels = fillUps.filter { it.carId == carId }.sortedWith(compareBy({ it.epochDay }, { it.id }))
+    val refuel = refuels.lastOrNull()
+        ?: return RefuelDistance(null, "Add a fill-up to start tracking distance since refuel.")
+    if (today == null) return RefuelDistance(null, "Check the head-unit date before using the saved mileage.")
+    if (refuel.epochDay > today.toEpochDay()) return RefuelDistance(null, "The latest fill-up is dated in the future. Check its date.")
+    if (refuels.dropLast(1).lastOrNull()?.let { it.km > refuel.km } == true)
+        return RefuelDistance(null, "The last refuel has lower mileage than the previous fill-up. Check the fill-up odometers.")
+    val odo = odometer?.takeIf { it.carId == carId }
+        ?: return RefuelDistance(null, "Update mileage from the instrument cluster.")
+    if (odo.epochDay > today.toEpochDay()) return RefuelDistance(null, "The mileage is dated in the future. Update mileage with the correct date.")
+    if (odo.epochDay < refuel.epochDay) return RefuelDistance(null, "The mileage predates the last refuel. Update mileage.")
+    if (odo.km < refuel.km) return RefuelDistance(null, "Mileage is below the last refuel. Check both odometer entries.")
+    val date = LocalDate.ofEpochDay(odo.epochDay)
+    return RefuelDistance(odo.km - refuel.km,
+        "Manual mileage as of ${dayText(date)}." + if (date < today) " Update mileage for today's distance." else " Update after driving.")
+}

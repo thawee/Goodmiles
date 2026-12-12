@@ -68,6 +68,7 @@ import apincer.android.dashboard.Fuel
 import apincer.android.dashboard.Gearbox
 import apincer.android.dashboard.assess
 import apincer.android.dashboard.suggested
+import apincer.android.dashboard.usesThailandH1Schedule
 import apincer.android.dashboard.dayText
 import apincer.android.dashboard.km
 import apincer.android.dashboard.parseDate
@@ -160,7 +161,7 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
 private fun ColumnScope.ItemPage(d: ItemDetail, log: ServiceView, back: () -> Unit, record: () -> Unit, edit: (RecordRow) -> Unit) {
     val scope = rememberCoroutineScope()
     val saved = d.row.schedule()
-    val suggestion = suggested(d.row.name)
+    val suggestion = suggested(d.row.name, log.car)
     // An item with no schedule starts from the suggestion, which is saved only when the owner taps Save.
     val start = if (saved.isSet) saved else suggestion ?: saved
     var everyKm by remember(d.row.id) { mutableStateOf(start.everyKm?.toString().orEmpty()) }
@@ -188,10 +189,18 @@ private fun ColumnScope.ItemPage(d: ItemDetail, log: ServiceView, back: () -> Un
                 Text("Schedule", style = label(19.sp, FontWeight.SemiBold, Palette.Text))
                 val suggesting = suggestion != null && draft.everyKm == suggestion.everyKm && draft.everyMonths == suggestion.everyMonths
                 Text(
-                    if (suggesting) "Suggested for normal use. Check your service book: towing, heat and city traffic often need sooner."
+                    if (suggesting && log.car?.usesThailandH1Schedule == true) "Hyundai Thailand H-1, 2012–2017 A2 2.5 diesel automatic. Whichever comes first; check your service book for severe use."
+                    else if (suggesting) "Suggested for normal use. Check your service book: towing, heat and city traffic often need sooner."
                     else "From your service book or workshop. Leave one blank to use only the other.",
                     style = label(15.sp, color = if (suggesting) Palette.Amber else Palette.Muted),
                 )
+                if (suggestion != null && log.car?.usesThailandH1Schedule == true) {
+                    TextButton(onClick = {
+                        everyKm = suggestion.everyKm?.toString().orEmpty()
+                        everyMonths = suggestion.everyMonths?.toString().orEmpty()
+                    }) { Text("Use Thailand schedule: ${suggestion.everyKm} km / ${suggestion.everyMonths} months", fontSize = 16.sp, color = Palette.Text) }
+                    Text("Source: Hyundai Thailand H-1 maintenance sheet. Tap Save schedule to apply. Service records are kept.", style = label(15.sp))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     NumberField("Every (km)", everyKm, { everyKm = it }, Modifier.weight(1f), error = kmError)
                     NumberField("Or every (months)", everyMonths, { everyMonths = it }, Modifier.weight(1f), error = monthsError)
@@ -291,7 +300,7 @@ private fun ColumnScope.RecordPage(d: ItemDetail, log: ServiceView, editing: Rec
 }
 
 @Composable
-private fun ColumnScope.MileagePage(log: ServiceView, done: () -> Unit) {
+internal fun ColumnScope.MileagePage(log: ServiceView, done: () -> Unit) {
     val scope = rememberCoroutineScope()
     var odo by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(log.today?.let(::typed).orEmpty()) }
@@ -381,10 +390,14 @@ private fun ColumnScope.HiddenPage(log: ServiceView, done: () -> Unit) {
 
 /** Fuel without a drive session. Add fill-up is a page inside Fuel, so moving returns to Drive and drops it. */
 @Composable
-internal fun ColumnScope.FillUps() {
-    val log by ServiceLog.view.collectAsStateWithLifecycle()
-    var adding by remember { mutableStateOf(false) }
-    if (adding) FillUpPage(log, done = { adding = false }) else FillUpList(log, add = { adding = true })
+internal fun ColumnScope.FillUps(log: ServiceView, summary: @Composable () -> Unit) {
+    var adding by remember(log.car?.id) { mutableStateOf(false) }
+    if (adding) {
+        FillUpPage(log, done = { adding = false })
+    } else {
+        summary()
+        FillUpList(log, add = { adding = true })
+    }
 }
 
 @Composable
@@ -622,16 +635,25 @@ internal fun ColumnScope.VehicleSettings(onChooseCar: (Long) -> Unit) {
     TextField("Name on the Drive screen", name, { typed -> name = typed.take(CarRow.NAME_LENGTH); ServiceLog.editCar(car.id) { it.copy(name = name) } }, Modifier.fillMaxWidth().onFocusChanged { editingName = it.hasFocus })
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (f in Fuel.entries) Choice(f.label, car.fuel == f) { ServiceLog.editCar(car.id) { it.copy(fuel = f) } }
+        for (f in Fuel.entries) Choice(f.label, car.fuel == f) { ServiceLog.editCar(car.id) { it.copy(fuel = f, maintenanceProfile = if (f == Fuel.Diesel) it.maintenanceProfile else null) } }
         Spacer(Modifier.width(12.dp))
-        for (g in Gearbox.entries) Choice(g.label, car.gearbox == g) { ServiceLog.editCar(car.id) { it.copy(gearbox = g) } }
+        for (g in Gearbox.entries) Choice(g.label, car.gearbox == g) { ServiceLog.editCar(car.id) { it.copy(gearbox = g, maintenanceProfile = if (g == Gearbox.Automatic) it.maintenanceProfile else null) } }
     }
     Spacer(Modifier.height(12.dp))
     Text("Fuel and gearbox decide the Maintenance items. Items with saved records always stay.", style = label(16.sp))
     Spacer(Modifier.height(12.dp))
-    HeaderButton("Use 2012 H-1 diesel automatic", Modifier.height(56.dp)) {
-        name = CarRow.H1.name
-        ServiceLog.editCar(car.id) { it.copy(name = name, fuel = Fuel.Diesel, gearbox = Gearbox.Automatic, protocol = null) }
+    Text(
+        if (car.usesThailandH1Schedule) "Service suggestions: Thailand H-1 2012–2017, A2 2.5 diesel automatic. Existing schedules and records are kept."
+        else "For a Thailand H-1 2012–2017 with the A2 2.5 diesel and automatic gearbox, select its service suggestions below. Existing schedules and records are kept.",
+        style = label(16.sp),
+    )
+    PrimaryButton(
+        "Use Thailand H-1 2012–2017 A2 schedule",
+        { ServiceLog.editCar(car.id) { it.copy(maintenanceProfile = CarRow.H1_THAILAND_A2) } },
+        enabled = car.fuel == Fuel.Diesel && car.gearbox == Gearbox.Automatic,
+    )
+    if (car.usesThailandH1Schedule) TextButton(onClick = { ServiceLog.editCar(car.id) { it.copy(maintenanceProfile = null) } }) {
+        Text("Clear Thailand service profile", fontSize = 17.sp, color = Palette.Text)
     }
     if (log.cars.size > 1) TextButton(onClick = { removing = true; failed = null }) { Text("Remove ${car.name.ifBlank { "this vehicle" }}", fontSize = 17.sp, color = Palette.Text) }
     failed?.let { Text(it, style = label(16.sp, color = Palette.Amber)) }

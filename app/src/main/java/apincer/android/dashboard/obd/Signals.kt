@@ -23,6 +23,8 @@ enum class Signal(val label: String, val command: String, val pid: Int?, val per
     Baro("Air pressure", "0133", 0x33, 10_000, 60_000),
     Ambient("Outside air", "0146", 0x46, 10_000, 60_000),
     Battery("Battery", "ATRV", null, 5_000, 10_000),
+    EcuVoltage("ECU supply voltage", "0142", 0x42, 5_000, 10_000),
+    FuelRailPressure("Fuel rail pressure", "0123", 0x23, 2_000, 10_000),
     /** The check-engine lamp and the stored-code count. */
     Status("Check engine lamp", "0101", 0x01, 60_000, 180_000),
     StoredCodes("Stored codes", "03", null, 60_000, 180_000),
@@ -76,6 +78,8 @@ fun VehicleState.snapshot(nowMs: Long): Snapshot {
         coolantC = whole(Signal.Coolant),
         atfC = Reading.NotReported,
         batteryV = reading(Signal.Battery, nowMs),
+        ecuVoltageV = reading(Signal.EcuVoltage, nowMs),
+        fuelRailPressureMpa = reading(Signal.FuelRailPressure, nowMs),
         manifoldKpa = whole(Signal.Manifold),
         baroKpa = whole(Signal.Baro),
         intakeC = whole(Signal.Intake),

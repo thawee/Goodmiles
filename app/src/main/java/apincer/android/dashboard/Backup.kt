@@ -41,6 +41,7 @@ internal data class MaintenanceBackup(
         cars.forEach {
             require(it.name.length <= CarRow.NAME_LENGTH) { "Backup contains an invalid vehicle name." }
             require(it.protocol == null || it.protocol.matches(Regex("[1-9A-C]"))) { "Backup contains an invalid OBD protocol." }
+            require(it.maintenanceProfile == null || it.maintenanceProfile == CarRow.H1_THAILAND_A2) { "Backup contains an unsupported maintenance profile." }
         }
         items.forEach {
             require(it.carId in carIds && it.name.isNotBlank() && it.name.length <= 200 && it.position >= 0) { "Backup contains an invalid maintenance item." }
@@ -91,7 +92,10 @@ internal object BackupCodec {
     /** The maps and lists written as JSON, so the field mapping is testable without Android's JSON classes. */
     fun tree(backup: MaintenanceBackup): Map<String, Any?> = linkedMapOf(
         "format" to "goodmiles-maintenance", "version" to VERSION, "activeCarId" to backup.activeCarId,
-        "cars" to backup.cars.map { mapOf("id" to it.id, "name" to it.name, "fuel" to it.fuel.name, "gearbox" to it.gearbox.name, "protocol" to it.protocol) },
+        "cars" to backup.cars.map {
+            mapOf("id" to it.id, "name" to it.name, "fuel" to it.fuel.name, "gearbox" to it.gearbox.name, "protocol" to it.protocol) +
+                listOfNotNull(it.maintenanceProfile?.let { profile -> "maintenanceProfile" to profile })
+        },
         "items" to backup.items.map { mapOf("id" to it.id, "carId" to it.carId, "name" to it.name, "position" to it.position, "everyKm" to it.everyKm, "everyMonths" to it.everyMonths, "soonKm" to it.soonKm, "soonDays" to it.soonDays, "hidden" to it.hidden) },
         "records" to backup.records.map { mapOf("id" to it.id, "itemId" to it.itemId, "epochDay" to it.epochDay, "km" to it.km, "kind" to it.kind.name, "workshop" to it.workshop, "costThb" to it.costThb, "notes" to it.notes, "savedDay" to it.savedDay) },
         "odometers" to backup.odometers.map { mapOf("id" to it.id, "carId" to it.carId, "epochDay" to it.epochDay, "km" to it.km, "savedDay" to it.savedDay) },
@@ -130,8 +134,8 @@ internal object BackupCodec {
         require(root.string("format") == "goodmiles-maintenance" && root.number("version") == VERSION.toLong()) { "Unsupported backup format or version." }
         return MaintenanceBackup(
             root.rows("cars").map { row ->
-                row.fields("id", "name", "fuel", "gearbox", "protocol")
-                CarRow(row.number("id"), row.string("name"), enumValueOf(row.string("fuel")), enumValueOf(row.string("gearbox")), row.optionalString("protocol"))
+                row.fields("id", "name", "fuel", "gearbox", "protocol", optional = setOf("maintenanceProfile"))
+                CarRow(row.number("id"), row.string("name"), enumValueOf(row.string("fuel")), enumValueOf(row.string("gearbox")), row.optionalString("protocol"), row.optionalString("maintenanceProfile"))
             },
             root.rows("items").map { row ->
                 // Backups made before items could be hidden have no hidden field.

@@ -123,6 +123,7 @@ class SessionTest {
         val s = session { adapter }
         advanceTimeBy(5_000); runCurrent()
         assertTrue("0120" !in adapter.sent)
+        assertTrue("0123" !in adapter.sent && "0142" !in adapter.sent)
         assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D), s.state.value.supported)
     }
 
@@ -139,6 +140,26 @@ class SessionTest {
         advanceTimeBy(5_000); runCurrent()
         assertTrue("0120" in adapter.sent && "0140" !in adapter.sent)
         assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x2F, 0x33), s.state.value.supported)
+    }
+
+    @Test
+    fun capabilityGatedDiagnosticReadingsReachTheSnapshot() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100" -> "41 00 98 38 00 01"
+                "0120" -> "41 20 20 00 00 01"
+                "0140" -> "41 40 40 00 00 00"
+                "0123" -> "41 23 0C B2"
+                "0142" -> "41 42 35 E8"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        val snapshot = s.state.value.snapshot(testScheduler.currentTime)
+        assertEquals(Reading.Value(13.8), snapshot.ecuVoltageV)
+        assertEquals(Reading.Value(32.5), snapshot.fuelRailPressureMpa)
+        assertEquals(Reading.Value(12.6), snapshot.batteryV)
     }
 
     @Test

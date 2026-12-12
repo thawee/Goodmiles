@@ -42,38 +42,51 @@ import apincer.android.dashboard.Dashboard
 import apincer.android.dashboard.EngineLimit
 import apincer.android.dashboard.Gearbox
 import apincer.android.dashboard.Level
+import apincer.android.dashboard.Link
 import apincer.android.dashboard.R
 import apincer.android.dashboard.Reading
 import apincer.android.dashboard.Snapshot
+import apincer.android.dashboard.SpeedSource
 import apincer.android.dashboard.Status
 import apincer.android.dashboard.StripCorner
 import apincer.android.dashboard.StripReading
 import apincer.android.dashboard.stripStatus
 import apincer.android.dashboard.text
 
-// Coolant and ATF share a unit and width, so they keep their word beside the icon.
 // [rising] is null for a cell that never shows the arrow; otherwise its slot is always kept, so the block never resizes.
-private class Cell(val icon: Int, val name: String, val value: String, val unit: String, val widest: String, val named: Boolean = false, val color: Color = Palette.Text, val rising: Boolean? = null)
+private class Cell(val name: String, val value: String, val unit: String, val widest: String, val icon: Int? = null, val color: Color = Palette.Text, val rising: Boolean? = null, val high: Boolean = false)
 
 /** The always-visible block drawn over the map in [corner]. Tapping anywhere opens Drive. */
 @Composable
 fun Strip(s: Snapshot, corner: StripCorner, readings: Set<StripReading>, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val status = stripStatus(s)
-    // Speed is the right-most cell, nearest the driver in a right-hand-drive van. Amber while the speed warning is on,
-    // beside the status that says so in words.
-    val speed = Cell(R.drawable.ic_gauge, "Speed", s.speedKmh.text(), "km/h", "188", color = if (s.overLimitKmh != null) Palette.Amber else Palette.Text)
-        .takeIf { StripReading.Speed in readings }
+    val online = s.link == Link.Connected
+    val gpsSpeed = s.speedFrom == SpeedSource.Gps && s.speedKmh is Reading.Value
+    // GPS speed is independent of the vehicle link. Keep it on the driver's side and label its source.
+    val speed = Cell(if (gpsSpeed) "GPS speed" else "Speed", s.speedKmh.text(), "km/h", "188",
+        icon = R.drawable.ic_gauge.takeUnless { gpsSpeed }, color = if (s.overLimitKmh != null) Palette.Amber else Palette.Text)
+        .takeIf { StripReading.Speed in readings && (online || gpsSpeed) }
     val cells = buildList {
-        if (StripReading.Coolant in readings) add(Cell(R.drawable.ic_coolant, "Coolant", s.coolantC.text(), "°C", "188", named = true, color = s.tint(EngineLimit.Coolant), rising = s.coolantRising))
+        if (!online) return@buildList
+        val coolantHigh = EngineLimit.Coolant in s.alerts
+        val atfHigh = EngineLimit.Atf in s.alerts
+        if (StripReading.Coolant in readings || coolantHigh) {
+            add(Cell("Coolant", s.coolantC.text(), "°C", "188", color = s.tint(EngineLimit.Coolant), rising = s.coolantRising, high = coolantHigh))
+        }
         // A reading with no source at all, such as ATF on a manual gearbox, takes no room on the strip.
-        if (StripReading.Atf in readings && s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported) add(Cell(R.drawable.ic_gearbox, "ATF", s.atfC.text(), "°C", "188", named = true, color = s.tint(EngineLimit.Atf), rising = s.atfRising))
-        if (StripReading.Economy in readings && s.avgKmL != Reading.NotReported) add(Cell(R.drawable.ic_fuel, "Avg", s.avgKmL.text(1), "km/L", "88.8"))
+        if ((StripReading.Atf in readings || atfHigh) && s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported) {
+            add(Cell("ATF", s.atfC.text(), "°C", "188", color = s.tint(EngineLimit.Atf), rising = s.atfRising, high = atfHigh))
+        }
+        if (StripReading.Economy in readings && s.avgKmL != Reading.NotReported) {
+            add(Cell("Avg economy", s.avgKmL.text(1), "km/L", "88.8", icon = R.drawable.ic_fuel))
+        }
     }
     // The block takes its natural width, so it covers no more of the map than the readings need. It shrinks evenly when it
     // would not fit the screen, as at a larger font scale. The fit is measured from the widest values and the longest
     // status, so the type size never changes while driving.
     SubcomposeLayout(modifier) { c ->
-        val natural = subcompose(0) { StripRow(cells, speed, WidestStatus, 1f, measuring = true, demo = s.demo) }.single()
+        val sampleStatus = if (!online && gpsSpeed) WidestOfflineStatus else WidestStatus
+        val natural = subcompose(0) { StripRow(cells, speed, sampleStatus, 1f, measuring = true, demo = s.demo) }.single()
             .measure(Constraints(maxHeight = c.maxHeight)).width
         val scale = minOf(1f, c.maxWidth.toFloat() / natural)
         val row = subcompose(1) {
@@ -87,6 +100,7 @@ fun Strip(s: Snapshot, corner: StripCorner, readings: Set<StripReading>, modifie
 }
 
 private val WidestStatus = Status("Vehicle connection lost", Level.Fault)
+private val WidestOfflineStatus = Status("Vehicle connection lost · Over 160 km/h", Level.Fault)
 
 /** Only the block's corner inside the screen is rounded; the other sides sit flush to the screen edges. */
 private val StripCorner.shape get() = when (this) {
@@ -121,17 +135,20 @@ private fun StripRow(cells: List<Cell>, speed: Cell?, status: Status, scale: Flo
         .padding(horizontal = 8.dp * scale, vertical = 2.dp))
     // The fit is measured with the longest status, so the type size never changes, but the drawn slot is only as wide as
     // the status it shows: a slot kept at the longest width would block map taps for a status that is seldom shown.
-    StatusText(if (measuring) WidestStatus else status, 19.sp * scale, gap)
+    StatusText(status, 19.sp * scale, gap)
     speed?.let { StripCell(it, scale, measuring, gap) }
 }
 
-private fun Cell.spoken() = if (value == "--") "$name no reading" else "$name $value $unit" + if (rising == true) " rising" else ""
+private fun Cell.displayName(high: Boolean) = if (high) "$name high" else name
+
+private fun Cell.spoken() = if (value == "--") "${displayName(high)} no reading"
+else "${displayName(high)} $value $unit" + if (rising == true) " rising" else ""
 
 @Composable
 private fun StripCell(cell: Cell, scale: Float, measuring: Boolean, modifier: Modifier) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-        Glyph(cell.icon, 26.dp * scale)
-        if (cell.named) Text(cell.name, style = label(17.sp * scale), maxLines = 1)
+        if (cell.icon != null) Glyph(cell.icon, 26.dp * scale)
+        else Text(cell.displayName(cell.high || measuring && cell.rising != null), style = label(17.sp * scale, color = cell.color), maxLines = 1)
         // The value keeps the width of the widest reading, so cells do not shift as digits change.
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Box(Modifier.alignByBaseline(), contentAlignment = Alignment.BottomEnd) {
@@ -191,5 +208,5 @@ internal fun StripReadingSettings(s: Snapshot) {
     }
     Spacer(Modifier.height(6.dp))
     val atfLater = if (s.car?.gearbox != Gearbox.Manual && s.atfC == Reading.NotReported) " ATF shows once the app can read this van's gearbox temperature." else ""
-    Text("Fewer readings make the strip narrower, so it covers less of the map. The status always shows.$atfLater", style = label(16.sp))
+    Text("Fewer readings leave more room for the map. Status and temperature warnings always show.$atfLater", style = label(16.sp))
 }

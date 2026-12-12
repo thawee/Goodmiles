@@ -37,8 +37,10 @@ fun shownSpeed(choice: SpeedSource, vehicle: Reading<Int>, gps: Reading<Int>): P
     return order.firstOrNull { it.second is Reading.Value }?.let { (from, speed) -> speed to from } ?: (vehicle to null)
 }
 
-/** UI.md's motion guard speed, whatever the owner chose: the vehicle's while it has one, else GPS. */
+/** A fresh indication of motion from either source takes priority over a zero. */
 fun guardSpeed(vehicle: Reading<Int>, gps: Reading<Int>): Reading<Int> = when {
+    vehicle is Reading.Value && vehicle.value > 0 -> vehicle
+    gps is Reading.Value && gps.value > 0 -> gps
     vehicle is Reading.Value -> vehicle
     gps is Reading.Value -> gps
     else -> Reading.Missing

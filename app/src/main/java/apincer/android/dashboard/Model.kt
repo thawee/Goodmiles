@@ -81,6 +81,8 @@ data class Snapshot(
     val outsideC: Reading<Int> = Reading.NotReported,
     /** Each reading past the owner's limit, from its [LimitWatch], with that limit. */
     val alerts: Map<EngineLimit, Double> = emptyMap(),
+    val ecuVoltageV: Reading<Double> = Reading.NotReported,
+    val fuelRailPressureMpa: Reading<Double> = Reading.NotReported,
 )
 
 /** Ignition on with the engine off: the van then reports 100 % engine load, which is not a fault. */
@@ -200,20 +202,25 @@ data class RiseWatch(val samples: List<Pair<Long, Int>> = emptyList(), val settl
 }
 
 /**
- * UI.md's motion guard. Fresh speed above zero locks the stopped-only screens; [STOPPED_MS] of fresh zeros unlocks them.
- * Missing speed keeps the last state, so a lost link while driving stays locked until [parked] is confirmed. It starts
- * locked, because nothing is known about the van yet.
+ * Fresh speed above zero or an unknown speed locks the stopped-only screens.
+ * [STOPPED_MS] of fresh zeros or a parked confirmation during a continuous outage unlocks them.
  */
-data class MotionGuard(val moving: Boolean = true, val stoppedSinceMs: Long? = null) {
+data class MotionGuard(
+    val moving: Boolean = true,
+    val stoppedSinceMs: Long? = null,
+    private val confirmedWithoutSpeed: Boolean = false,
+) {
     fun next(speed: Reading<Int>, nowMs: Long): MotionGuard {
-        val kmh = (speed as? Reading.Value)?.value ?: return copy(stoppedSinceMs = null)
-        if (kmh > 0) return MotionGuard(moving = true)
+        val kmh = (speed as? Reading.Value)?.value
+            ?: return if (confirmedWithoutSpeed) this else MotionGuard()
+        if (kmh > 0) return MotionGuard()
         val since = stoppedSinceMs ?: nowMs
         return MotionGuard(moving && nowMs - since < STOPPED_MS, since)
     }
 
-    /** The owner's `Vehicle is parked`, offered only while speed is unavailable. */
-    fun parked() = MotionGuard(moving = false)
+    /** A stale parked button cannot override fresh speed. */
+    fun confirmParked(speed: Reading<Int>): MotionGuard =
+        if (speed is Reading.Value) this else MotionGuard(moving = false, confirmedWithoutSpeed = true)
 
     companion object {
         const val STOPPED_MS = 5_000L
@@ -222,18 +229,27 @@ data class MotionGuard(val moving: Boolean = true, val stoppedSinceMs: Long? = n
 
 data class Status(val text: String, val level: Level)
 
-/** Strip status priority from UI.md: connection, over speed, an engine warning, check engine, service count, then OK. */
-fun stripStatus(s: Snapshot): Status = faultStatus(s) ?: serviceStatus(s) ?: Status("OK", Level.Quiet)
+/** An offline strip still shows the vehicle link state when GPS speed triggers a warning. */
+fun stripStatus(s: Snapshot): Status {
+    val fault = faultStatus(s)
+    val connection = connectionStatus(s.link)
+    if (connection != null && fault != null && fault != connection) {
+        return Status("${connection.text} · ${fault.text}", Level.Fault)
+    }
+    return fault ?: serviceStatus(s) ?: Status("OK", Level.Quiet)
+}
+
+private fun connectionStatus(link: Link): Status? = when (link) {
+    Link.Connecting -> Status("Connecting", Level.Quiet)
+    Link.Lost -> Status("Vehicle connection lost", Level.Fault)
+    Link.Connected -> null
+}
 
 /** The connection, speed, sensor and check-engine tiers alone, for Drive's header, where the service count has its own place. */
 fun faultStatus(s: Snapshot): Status? {
     // GPS speed does not need the vehicle link, so its warning stays trustworthy while the link is down.
     if (s.speedFrom == SpeedSource.Gps) s.overLimitKmh?.let { return Status("Over $it km/h", Level.Fault) }
-    when (s.link) {
-        Link.Connecting -> return Status("Connecting", Level.Quiet)
-        Link.Lost -> return Status("Vehicle connection lost", Level.Fault)
-        Link.Connected -> Unit
-    }
+    connectionStatus(s.link)?.let { return it }
     s.overLimitKmh?.let { return Status("Over $it km/h", Level.Fault) }
     EngineLimit.entries.firstOrNull { it in s.alerts }?.let { return Status(it.status(s.alerts.getValue(it)), Level.Fault) }
     if (s.checkEngine?.lampOn == true) return Status("Check engine", Level.Fault)

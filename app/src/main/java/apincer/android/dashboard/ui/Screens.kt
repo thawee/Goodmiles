@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.EngineLimit
 import apincer.android.dashboard.Gearbox
@@ -63,6 +64,7 @@ import apincer.android.dashboard.R
 import apincer.android.dashboard.Reading
 import apincer.android.dashboard.Scenario
 import apincer.android.dashboard.ServiceState
+import apincer.android.dashboard.ServiceLog
 import apincer.android.dashboard.Snapshot
 import apincer.android.dashboard.SpeedSource
 import apincer.android.dashboard.SpeedWarning
@@ -71,6 +73,7 @@ import apincer.android.dashboard.StripCorner
 import apincer.android.dashboard.altitudeText
 import apincer.android.dashboard.boostKpa
 import apincer.android.dashboard.engineStopped
+import apincer.android.dashboard.distanceSinceRefuel
 import apincer.android.dashboard.faultStatus
 import apincer.android.dashboard.map
 import apincer.android.dashboard.serviceStatus
@@ -82,6 +85,7 @@ enum class Screen(val title: String, val lockedWhileMoving: Boolean, val icon: I
     Engine("Engine details", true, R.drawable.ic_engine),
     Fuel("Fuel", true, R.drawable.ic_fuel),
     Maint("Maintenance", true, R.drawable.ic_wrench),
+    RoadTrip("Pre-trip", true, R.drawable.ic_wrench),
     Settings("Settings", true, R.drawable.ic_sliders),
     Connection("Connection details", true),
 }
@@ -107,7 +111,8 @@ fun App(
     onStripMode: () -> Unit,
     onOverlaySettings: () -> Unit,
 ) {
-    LaunchedEffect(snapshot.moving, screen) { if (snapshot.moving && screen.lockedWhileMoving) onScreen(Screen.Drive) }
+    val visibleScreen = if (snapshot.moving && screen.lockedWhileMoving) Screen.Drive else screen
+    LaunchedEffect(screen, visibleScreen) { if (screen != visibleScreen) onScreen(visibleScreen) }
     MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Primary, background = Palette.Background, surface = Palette.CardRaised)) {
         // adjustResize shrinks the window while the keyboard is open. At 240 dpi only about 40 dp would remain under the
         // headers, so they step aside for the field being typed.
@@ -118,13 +123,14 @@ fun App(
                     Modifier.fillMaxSize().padding(if (keyboardOpen) 8.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!keyboardOpen) Header(snapshot, screen, scenario, overlayAllowed, onScreen, onScenario, onStripMode)
+                    if (!keyboardOpen) Header(snapshot, visibleScreen, scenario, overlayAllowed, onScreen, onScenario, onStripMode)
                     if (!overlayAllowed && !keyboardOpen) OverlayNotice(onOverlaySettings)
-                    when (screen) {
+                    when (visibleScreen) {
                         Screen.Drive -> Drive(snapshot, speedSource, onScreen, onParked)
                         Screen.Engine -> Engine(snapshot)
                         Screen.Fuel -> Fuel(snapshot)
                         Screen.Maint -> Maintenance(snapshot)
+                        Screen.RoadTrip -> RoadTripChecklist()
                         Screen.Settings -> SettingsScreen(snapshot, stripCorner, speedWarning, speedSource, overlayAllowed, onScreen, onStripCorner, onSpeedWarning, onSpeedSource, onChooseCar, onOverlaySettings)
                         Screen.Connection -> ConnectionScreen()
                     }
@@ -273,45 +279,40 @@ internal fun Metric(
 
 @Composable
 private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (Screen) -> Unit, onParked: () -> Unit) {
-    Row(Modifier.fillMaxWidth().weight(1.3f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().weight(if (s.moving) 1.6f else 1.3f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // The note names the source only when it is GPS or a fallback, so the usual vehicle speed carries no note.
         val from = when {
             s.speedFrom == SpeedSource.Gps -> "From GPS"
             s.speedFrom == SpeedSource.Vehicle && speedSource == SpeedSource.Gps -> "From vehicle"
             else -> null
         }
-        Metric("RPM", s.rpm, "rpm", Modifier.weight(1f).fillMaxHeight(), size = 180.sp, widest = "4,500", heightShare = 0.6f, valueColor = s.tint(EngineLimit.Rpm))
-        // On the right, nearest the driver in a right-hand-drive van. Amber beside the header's `Over 100 km/h`, so the
-        // warning is not carried by colour alone.
-        Metric("Speed", s.speedKmh, "km/h", Modifier.weight(1f).fillMaxHeight(), size = 240.sp, widest = "188", note = from, noteColor = Palette.Muted,
+        val m = Modifier.weight(1f).fillMaxHeight()
+        if (s.moving) DriveTemperatures(s, m, size = 140.sp)
+        else Metric("RPM", s.rpm, "rpm", m, size = 180.sp, widest = "4,500", heightShare = 0.6f, valueColor = s.tint(EngineLimit.Rpm))
+        // Speed stays on the right, nearest the driver in a right-hand-drive van.
+        Metric("Speed", s.speedKmh, "km/h", Modifier.weight(if (s.moving) 1.45f else 1f).fillMaxHeight(), size = 240.sp, widest = "188", note = from, noteColor = Palette.Muted,
             valueColor = if (s.overLimitKmh != null) Palette.Amber else Palette.Text)
     }
     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val m = Modifier.weight(1f).fillMaxHeight()
-        // A rise is a trend, not a limit, so it is said in words and white rather than amber (UI.md).
-        Metric("Coolant", s.coolantC, "°C", m, icon = R.drawable.ic_coolant, note = RISING.takeIf { s.coolantRising }, noteColor = Palette.Text, noteLine = true,
-            valueColor = s.tint(EngineLimit.Coolant))
-        if (s.car?.gearbox != Gearbox.Manual) {
-            Metric("Gearbox (ATF)", s.atfC, "°C", m, icon = R.drawable.ic_gearbox, note = RISING.takeIf { s.atfRising }, noteColor = Palette.Text, noteLine = true,
-                valueColor = s.tint(EngineLimit.Atf))
-        }
+        if (s.moving) Metric("RPM", s.rpm, "rpm", m, size = 90.sp, widest = "4,500", valueColor = s.tint(EngineLimit.Rpm))
+        else DriveTemperatures(s, m, size = 120.sp)
         // The adapter's own reading of the battery: with the engine running, a low value is a charging fault the driver can act on.
-        Metric("Battery", s.batteryV, "V", m, decimals = 1, icon = R.drawable.ic_battery, noteLine = true, valueColor = s.tint(EngineLimit.Battery))
+        Metric("Battery", s.batteryV, "V", m, decimals = 1, icon = R.drawable.ic_battery, noteLine = !s.moving, valueColor = s.tint(EngineLimit.Battery))
         // Without a drive session the average comes from the owner's fill-ups. Every demo scenario has its own session.
         val fillUps = s.economy?.takeIf { s.fuel == null }
-        Metric("Avg economy", fillUps?.let { Reading.Value(it.average) } ?: s.avgKmL, "km/L", m, decimals = 1, note = fillUps?.let { "From fill-ups" },
-            noteColor = Palette.Muted, noteLine = true, icon = R.drawable.ic_fuel, absent = NOT_MEASURED)
+        val average = fillUps?.let { Reading.Value(it.average) } ?: s.avgKmL.takeIf { s.link == Link.Connected } ?: Reading.Missing
+        Metric("Avg economy", average, "km/L", m, decimals = 1, note = fillUps?.let { "From fill-ups" },
+            noteColor = Palette.Muted, noteLine = !s.moving, icon = R.drawable.ic_fuel, absent = NOT_MEASURED)
         // How hard the engine works on a climb: a long spell near full load comes before temperatures rise.
-        Metric("Engine load", if (s.engineStopped) Reading.NotReported else s.loadPct, "%", m, noteLine = true, absent = "Engine stopped")
+        Metric("Engine load", if (s.engineStopped) Reading.NotReported else s.loadPct, "%", m, noteLine = !s.moving, absent = "Engine stopped")
     }
-    val due = serviceStatus(s)
     if (s.moving) {
         Row(
             Modifier.fillMaxWidth().height(64.dp).background(Palette.Card, cardShape).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Available when stopped", style = label(19.sp), modifier = Modifier.weight(1f))
-            due?.let { StatusText(it, 19.sp) }
             // Without a speed reading the app cannot see the van stop, so the owner can say so (UI.md).
             if (!s.demo && s.speedKmh !is Reading.Value) {
                 Spacer(Modifier.width(16.dp))
@@ -319,12 +320,29 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
             }
         }
     } else {
+        val due = serviceStatus(s)
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Maint, Screen.Settings)) {
+            for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Maint, Screen.RoadTrip, Screen.Settings)) {
                 NavButton(target.title.removeSuffix(" details"), target.icon, if (target == Screen.Maint) due else null) { onScreen(target) }
             }
         }
     }
+}
+
+@Composable
+private fun DriveTemperatures(s: Snapshot, modifier: Modifier, size: TextUnit) {
+    DriveTemperature(s, EngineLimit.Coolant, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, modifier, size)
+    if (s.car?.gearbox != Gearbox.Manual) {
+        DriveTemperature(s, EngineLimit.Atf, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, modifier, size)
+    }
+}
+
+@Composable
+private fun DriveTemperature(s: Snapshot, limit: EngineLimit, name: String, reading: Reading<Int>, rising: Boolean, icon: Int, modifier: Modifier, size: TextUnit) {
+    val threshold = s.alerts[limit]
+    val note = threshold?.let { "High · limit ${limit.text(it)}" } ?: RISING.takeIf { rising }
+    Metric(name, reading, "°C", modifier, size = size, widest = "188", icon = icon, note = note,
+        noteColor = if (threshold != null) Palette.Amber else Palette.Text, noteLine = true, valueColor = s.tint(limit))
 }
 
 private const val NOT_MEASURED = "Not measured yet"
@@ -399,6 +417,17 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
             }
             Metric("Engine load", if (s.engineStopped) Reading.NotReported else s.loadPct, "%", m, absent = "Engine stopped", noteLine = true)
         }
+        if (s.ecuVoltageV != Reading.NotReported || s.fuelRailPressureMpa != Reading.NotReported) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight()
+                if (s.ecuVoltageV != Reading.NotReported) {
+                    Metric("ECU supply voltage", s.ecuVoltageV, "V", m, decimals = 1, widest = "88.8")
+                }
+                if (s.fuelRailPressureMpa != Reading.NotReported) {
+                    Metric("Fuel rail pressure", s.fuelRailPressureMpa, "MPa", m, decimals = 1, widest = "888.8")
+                }
+            }
+        }
         Text(
             (if (boost) "Boost is manifold pressure minus the air pressure outside. " else "") +
                 "Readings come from the engine computer. No warning colours are used until the maker's limits are known.",
@@ -409,8 +438,25 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
 
 @Composable
 private fun ColumnScope.Fuel(s: Snapshot) {
+    val log by ServiceLog.view.collectAsStateWithLifecycle()
+    var updatingMileage by remember(log.car?.id) { mutableStateOf(false) }
     val fuel = s.fuel
-    if (fuel == null) FillUps() else Fuel(s, fuel)
+    if (fuel != null) {
+        Fuel(s, fuel)
+    } else if (updatingMileage) {
+        MileagePage(log, done = { updatingMileage = false })
+    } else FillUps(log) {
+        val distance = log.car?.let { distanceSinceRefuel(it.id, log.fillUps, log.odometer, log.today) }
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Distance since refuel: ${distance?.distanceKm?.let { "%,d km".format(Locale.US, it) } ?: "--"}", style = label(20.sp))
+                    Text(distance?.detail ?: "Loading vehicle mileage…", style = label(16.sp))
+                }
+                PrimaryButton("Update mileage", { updatingMileage = true }, enabled = log.car != null)
+            }
+        }
+    }
 }
 
 @Composable

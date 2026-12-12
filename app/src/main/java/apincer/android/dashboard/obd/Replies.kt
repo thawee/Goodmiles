@@ -89,6 +89,10 @@ fun decode(signal: Signal, reply: Reply): Double? {
     return when (signal) {
         Signal.Speed -> b.getOrNull(0)?.toDouble()
         Signal.Rpm -> if (b.size >= 2) (b[0] * 256 + b[1]) / 4.0 else null
+        Signal.EcuVoltage, Signal.FuelRailPressure -> if (b.size >= 2) {
+            val raw = b[0] * 256 + b[1]
+            if (signal == Signal.EcuVoltage) raw / 1_000.0 else raw / 100.0
+        } else null
         Signal.Coolant, Signal.Intake, Signal.Ambient -> b.getOrNull(0)?.minus(40)?.toDouble()
         Signal.Load -> b.getOrNull(0)?.times(100.0)?.div(255)
         Signal.Manifold, Signal.Baro -> b.getOrNull(0)?.toDouble()

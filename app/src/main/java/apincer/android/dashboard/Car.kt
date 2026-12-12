@@ -25,6 +25,8 @@ data class CarRow(
     val fuel: Fuel,
     val gearbox: Gearbox,
     val protocol: String? = null,
+    /** Explicitly selected service-book profile; vehicle names never confirm a market or engine. */
+    val maintenanceProfile: String? = null,
 ) {
     /** In Maintenance order. */
     val serviceItems: List<String>
@@ -40,6 +42,7 @@ data class CarRow(
         const val NAME_LENGTH = 20
         val New = CarRow(name = "My car", fuel = Fuel.Petrol, gearbox = Gearbox.Automatic)
         val H1 = CarRow(name = "Hyundai H-1 2012", fuel = Fuel.Diesel, gearbox = Gearbox.Automatic)
+        const val H1_THAILAND_A2 = "h1-thailand-2012-2017-a2-automatic"
     }
 }
 
@@ -49,10 +52,13 @@ data class CarRow(
  */
 val CarRow.isHyundai: Boolean get() = name.contains("Hyundai", ignoreCase = true) || name.contains("H-1", ignoreCase = true)
 
+val CarRow.usesThailandH1Schedule: Boolean
+    get() = maintenanceProfile == CarRow.H1_THAILAND_A2 && fuel == Fuel.Diesel && gearbox == Gearbox.Automatic
+
 /**
  * Written when an item is created and offered in the schedule form, always marked as a suggestion. Each value comes from
- * Toyota NZ's petrol and diesel service requirements, Hyundai's maintenance schedule or AAA. The H-1's 2013 owner's
- * manual agrees on oil, filters, pads and tires. Spark plugs have no value: the sources disagree (90,000 to 150,000 km).
+ * Toyota NZ's petrol and diesel service requirements or AAA. These generic values do not establish a vehicle's
+ * market or engine. Spark plugs have no value: the sources disagree (90,000 to 150,000 km).
  */
 private val SUGGESTED = mapOf(
     "Engine oil" to Schedule(10_000, 12),
@@ -73,7 +79,28 @@ private val SUGGESTED = mapOf(
     "Starter battery" to Schedule(null, 48),
 )
 
-fun suggested(item: String): Schedule? = SUGGESTED[item]
+/**
+ * Hyundai Thailand's H-1 A2 automatic (2012–2017) replacement rows; omitted items need the service book.
+ * https://www.hyundai.com/content/dam/hyundai/th/en/images/service/maintenance/maintenance/HME_A4%20Sheet_H-1.pdf
+ */
+private val H1_THAILAND_SUGGESTED = mapOf(
+    "Engine oil" to Schedule(10_000, 6),
+    "Oil filter" to Schedule(10_000, 6),
+    "Air filter" to Schedule(40_000, 24),
+    "Cabin air filter" to Schedule(30_000, 18),
+    "Fuel filter" to Schedule(30_000, 18),
+    "Gearbox fluid" to Schedule(40_000, 24),
+    "Differential oil" to Schedule(40_000, 24),
+    "Coolant" to Schedule(40_000, 24),
+    "Brake fluid" to Schedule(30_000, 18),
+)
+
+fun suggested(item: String, car: CarRow? = null): Schedule? = when {
+    car?.usesThailandH1Schedule == true -> H1_THAILAND_SUGGESTED[item]
+    // A name can identify an H-1 but cannot confirm the Thailand A2 schedule.
+    car != null && (car.maintenanceProfile != null || car.name.contains("H-1", ignoreCase = true)) -> null
+    else -> SUGGESTED[item]
+}
 
 /** What a profile change does to the item list: names to add at their positions, rows to remove, and new positions for the rest. */
 data class ItemChange(val add: Map<String, Int>, val remove: List<Long>, val positions: Map<Long, Int>)

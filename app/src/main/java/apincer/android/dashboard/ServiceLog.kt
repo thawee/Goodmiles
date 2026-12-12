@@ -9,6 +9,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -111,9 +112,15 @@ interface ServiceDao {
     fun records(carId: Long): Flow<List<RecordRow>>
     @Query("SELECT * FROM odometer WHERE carId = :carId ORDER BY id DESC LIMIT 1") fun odometer(carId: Long): Flow<OdometerRow?>
     @Query("SELECT * FROM fillup WHERE carId = :carId ORDER BY epochDay DESC, km DESC, id DESC") fun fillUps(carId: Long): Flow<List<FillUpRow>>
+    @Query("SELECT * FROM pretrip_check WHERE carId = :carId") fun preTripChecks(carId: Long): Flow<List<PreTripCheckRow>>
     // The head-unit date on each save, so a clock reset to any earlier day is caught, whatever dates the owner typed.
-    @Query("SELECT MAX(d) FROM (SELECT MAX(savedDay) AS d FROM record UNION ALL SELECT MAX(savedDay) FROM odometer UNION ALL SELECT MAX(savedDay) FROM fillup)")
+    @Query("SELECT MAX(d) FROM (SELECT MAX(savedDay) AS d FROM record UNION ALL SELECT MAX(savedDay) FROM odometer UNION ALL SELECT MAX(savedDay) FROM fillup UNION ALL SELECT MAX(epochDay) FROM pretrip_check)")
     fun lastSavedDay(): Flow<Long?>
+    @Query("SELECT MAX(d) FROM (SELECT MAX(savedDay) AS d FROM record UNION ALL SELECT MAX(savedDay) FROM odometer UNION ALL SELECT MAX(savedDay) FROM fillup UNION ALL SELECT MAX(epochDay) FROM pretrip_check)")
+    suspend fun currentLastSavedDay(): Long?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePreTripCheck(row: PreTripCheckRow)
+    @Query("DELETE FROM pretrip_check WHERE carId = :carId AND item = :item") suspend fun deletePreTripCheck(carId: Long, item: String)
+    @Query("DELETE FROM pretrip_check") suspend fun clearPreTripChecks()
 
     @Query("SELECT * FROM odometer WHERE carId = :carId ORDER BY id DESC LIMIT 1") suspend fun currentOdometer(carId: Long): OdometerRow?
     @Query("SELECT * FROM car ORDER BY id") suspend fun currentCars(): List<CarRow>
@@ -188,7 +195,14 @@ private val PRICES = object : Migration(4, 5) {
 // Copied from schemas/.../2.json, so the migrated table matches what Room checks on open.
 private const val CREATE_CAR = "CREATE TABLE IF NOT EXISTS `car` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `fuel` TEXT NOT NULL, `gearbox` TEXT NOT NULL, `protocol` TEXT)"
 
-@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class], version = 5, exportSchema = true)
+private val MAINTENANCE_PROFILE = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `car` ADD COLUMN `maintenanceProfile` TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `pretrip_check` (`carId` INTEGER NOT NULL, `item` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, PRIMARY KEY(`carId`, `item`), FOREIGN KEY(`carId`) REFERENCES `car`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+    }
+}
+
+@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class, PreTripCheckRow::class], version = 6, exportSchema = true)
 abstract class ServiceDb : RoomDatabase() {
     abstract fun dao(): ServiceDao
 }
@@ -211,6 +225,7 @@ data class ServiceView(
     /** Newest first. */
     val fillUps: List<FillUpRow> = emptyList(),
     val economy: FuelEconomy? = null,
+    val preTripChecks: List<PreTripCheckRow> = emptyList(),
 ) {
     /** Hidden items keep their records but leave the list and every due count. */
     val shown: List<ItemDetail> get() = items.filter { !it.row.hidden }
@@ -234,7 +249,7 @@ object ServiceLog {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun open(context: Context, chosen: Flow<Long>) {
         if (::db.isInitialized) return
-        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES).build()
+        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE).build()
         val now = flow { while (true) { emit(LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
         scope.launch {
             try {
@@ -254,13 +269,13 @@ object ServiceLog {
                 .distinctUntilChanged()
                 .flatMapLatest { id ->
                     if (id == null) emptyFlow()
-                    else combine(cars, dao.items(id), dao.records(id), combine(dao.odometer(id), dao.fillUps(id), ::Pair), combine(dao.lastSavedDay(), now, ::Pair)) { all, items, records, (odo, fillUps), (last, day) ->
+                    else combine(cars, dao.items(id), dao.records(id), combine(dao.odometer(id), dao.fillUps(id), dao.preTripChecks(id), ::Triple), combine(dao.lastSavedDay(), now, ::Pair)) { all, items, records, (odo, fillUps, checks), (last, day) ->
                         val today = trustedToday(day, last?.let(LocalDate::ofEpochDay))
                         val byItem = records.groupBy { it.itemId }
                         ServiceView(all, all.firstOrNull { it.id == id }, items.map { row ->
                             val own = byItem[row.id].orEmpty()
                             ItemDetail(row, own, assess(row.id, row.name, row.schedule(), own.map { it.toRecord() }, odo?.km, today))
-                        }, odo, today, fillUps, fuelEconomy(fillUps))
+                        }, odo, today, fillUps, fuelEconomy(fillUps), checks)
                     }
                 }
                 .collect { _view.value = it }
@@ -286,6 +301,7 @@ object ServiceLog {
             dao.clearItems()
             dao.clearOdometers()
             dao.clearFillUps()
+            dao.clearPreTripChecks()
             dao.clearCars()
             backup.cars.forEach { dao.insertCar(it) }
             dao.insertItems(backup.items)
@@ -326,6 +342,14 @@ object ServiceLog {
     }
 
     suspend fun updateMileage(carId: Long, date: LocalDate, km: Int) = write { dao.insertOdometer(OdometerRow(carId = carId, epochDay = date.toEpochDay(), km = km)) }
+
+    suspend fun setPreTripChecked(carId: Long, item: PreTripCheck, day: LocalDate, checked: Boolean) = write {
+        val today = trustedToday(LocalDate.now(), dao.currentLastSavedDay()?.let(LocalDate::ofEpochDay))
+        require(today == day) { "Check the head-unit date before saving a pre-trip check" }
+        require(dao.car(carId) != null) { "Vehicle no longer exists" }
+        if (checked) dao.savePreTripCheck(PreTripCheckRow(carId, item.name, day.toEpochDay()))
+        else dao.deletePreTripCheck(carId, item.name)
+    }
 
     suspend fun setSchedule(id: Long, s: Schedule) = write { dao.setSchedule(id, s.everyKm, s.everyMonths, s.soonKm, s.soonDays) }
 
@@ -374,7 +398,7 @@ object ServiceLog {
         dao.deleteItems(change.remove)
         change.positions.forEach { (id, position) -> dao.setPosition(id, position) }
         dao.insertItems(change.add.map { (name, position) ->
-            val s = suggested(name)
+            val s = suggested(name, car)
             ItemRow(carId = car.id, name = name, position = position, everyKm = s?.everyKm, everyMonths = s?.everyMonths)
         })
     }

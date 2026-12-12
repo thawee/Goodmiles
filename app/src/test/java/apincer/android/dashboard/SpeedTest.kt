@@ -29,10 +29,13 @@ class SpeedTest {
     }
 
     @Test
-    fun guardPrefersTheVehicle() {
-        assertEquals(Reading.Value(0), guardSpeed(Reading.Value(0), gps))
+    fun guardUsesMovementFromEitherFeed() {
+        assertEquals(gps, guardSpeed(Reading.Value(0), gps))
+        assertEquals(van, guardSpeed(van, Reading.Value(0)))
         assertEquals(gps, guardSpeed(Reading.Missing, gps))
-        assertEquals(Reading.Missing, guardSpeed(Reading.Missing, Reading.Missing))
+        assertEquals(Reading.Value(0), guardSpeed(Reading.Value(0), Reading.Missing))
+        assertEquals(Reading.Value(0), guardSpeed(Reading.NotReported, Reading.Value(0)))
+        assertEquals(Reading.Missing, guardSpeed(Reading.NotReported, Reading.Missing))
     }
 
     @Test

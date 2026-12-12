@@ -54,11 +54,15 @@ class ReplyTest {
         assertEquals(92.0, decode(Signal.Baro, Reply.Data(listOf("41335C")))!!, 0.0)
         assertEquals(31.0, decode(Signal.Ambient, Reply.Data(listOf("414647")))!!, 0.0)
         assertEquals(12.3, decode(Signal.Battery, parseReply("ATRV", "12.3V\r"))!!, 0.0)
+        assertEquals(13.8, decode(Signal.EcuVoltage, parseReply("0142", "41 42 35 E8\r"))!!, 0.0)
+        assertEquals(32.5, decode(Signal.FuelRailPressure, parseReply("0123", "41 23 0C B2\r"))!!, 0.0)
     }
 
     @Test
     fun truncatedOrMissingValuesDecodeToNothing() {
         assertNull(decode(Signal.Rpm, Reply.Data(listOf("410C1A"))))
+        assertNull(decode(Signal.EcuVoltage, Reply.Data(listOf("414235"))))
+        assertNull(decode(Signal.FuelRailPressure, Reply.Data(listOf("41230C"))))
         assertNull(decode(Signal.Speed, Reply.NoData))
         assertNull(decode(Signal.Battery, Reply.Data(listOf("LV RESET"))))
     }

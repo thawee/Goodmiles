@@ -48,6 +48,23 @@ class BackupTest {
         assertEquals(true, (tree(withHidden)["items"] as List<*>).all { (it as Map<*, *>).containsKey("hidden") })
     }
 
+    @Test fun roundTripKeepsAnExplicitThailandProfileAndExistingServiceData() {
+        val profiled = backup.copy(cars = backup.cars.map { if (it.id == 4L) it.copy(maintenanceProfile = CarRow.H1_THAILAND_A2) else it })
+        assertEquals(profiled, BackupCodec.fromTree(tree(profiled)))
+    }
+
+    @Test fun anOlderBackupDoesNotAssumeAThailandProfile() {
+        val old = tree(backup).toMutableMap()
+        old["cars"] = (old["cars"] as List<*>).map { (it as Map<*, *>) - "maintenanceProfile" }
+        val restored = BackupCodec.fromTree(old)
+        assertEquals(backup, restored)
+        assertEquals(listOf(null, null), restored.cars.map { it.maintenanceProfile })
+    }
+
+    @Test fun anUnknownMaintenanceProfileIsRejected() {
+        rejects(backup.copy(cars = listOf(backup.cars.first().copy(maintenanceProfile = "unknown"))))
+    }
+
     @Test fun anItemFromAnOlderBackupWithoutHiddenIsShown() {
         val old = tree(backup).toMutableMap()
         old["items"] = (old["items"] as List<*>).map { (it as Map<*, *>) - "hidden" }
