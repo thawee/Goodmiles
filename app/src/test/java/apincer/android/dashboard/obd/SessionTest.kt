@@ -1,0 +1,455 @@
+package apincer.android.dashboard.obd
+
+import apincer.android.dashboard.Link
+import apincer.android.dashboard.Reading
+import java.io.EOFException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Answers each command from [answer]; null leaves the adapter silent. Replies take [replyMs] to arrive. */
+private class FakeAdapter(
+    private val scope: CoroutineScope,
+    private val replyMs: (String) -> Long = { 20 },
+    /** Bytes already waiting when the link opens, as a Bluetooth adapter can hold from the previous connection. */
+    private val leftover: String? = null,
+    val answer: (String) -> String?,
+) : Transport {
+    private val wire = Channel<ByteArray>(Channel.UNLIMITED)
+    val sent = mutableListOf<String>()
+
+    override suspend fun open() { leftover?.let { wire.trySend(it.toByteArray()) } }
+    override suspend fun write(bytes: ByteArray) {
+        val command = String(bytes).trim()
+        sent += command
+        val text = answer(command) ?: return
+        scope.launch { delay(replyMs(command)); wire.trySend("$text\r\r>".toByteArray()) }
+    }
+    override suspend fun read(): ByteArray = wire.receiveCatching().getOrNull() ?: throw EOFException("Unplugged")
+    override fun close() { wire.close() }
+}
+
+/** An H-1 that reports everything but intake temperature, on CAN. */
+private fun van(command: String): String = when (command) {
+    "ATZ" -> "ELM327 v1.5"
+    "ATRV" -> "12.6V"
+    "ATDPN" -> "A6"
+    "ATDP" -> "AUTO, ISO 15765-4 (CAN 11/500)"
+    "0100" -> "SEARCHING...\r41 00 98 38 00 00"
+    "010D" -> "41 0D 32"
+    "010C" -> "41 0C 1A F8"
+    "0105" -> "41 05 7B"
+    "0104" -> "41 04 80"
+    "010B" -> "41 0B 96"
+    "0101" -> "41 01 81 07 E5 00"
+    "03" -> "43 01 01 33"
+    else -> if (command.startsWith("AT")) "OK" else "NO DATA"
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionTest {
+    private fun TestScope.session(last: String? = null, found: (String) -> Unit = {}, connect: () -> Transport) =
+        ObdSession(connect, { testScheduler.currentTime }, { last }, found).also { backgroundScope.launch { it.run() } }
+
+    @Test
+    fun withNoProtocolKnownItSearchesAndSavesWhatItFinds() = runTest {
+        val saved = mutableListOf<String>()
+        val adapter = FakeAdapter(backgroundScope, answer = ::van)
+        session(found = { saved += it }) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("ATSP0" in adapter.sent && adapter.sent.none { it.startsWith("ATSPA") })
+        assertEquals(listOf("6"), saved)
+    }
+
+    @Test
+    fun theKnownProtocolIsTriedFirstAndNotSavedAgain() = runTest {
+        val saved = mutableListOf<String>()
+        val adapter = FakeAdapter(backgroundScope, answer = ::van)
+        session("6", { saved += it }) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("ATSPA6" in adapter.sent && "ATSP0" !in adapter.sent)
+        assertEquals(emptyList<String>(), saved)
+    }
+
+    @Test
+    fun anOddAnswerToATryAlsoSearches() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATSPA6") "ELM327 v1.5" else van(it) }
+        session("6") { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(listOf("ATSPA6", "ATSP0"), adapter.sent.filter { it.startsWith("ATSP") })
+    }
+
+    @Test
+    fun anAdapterThatRefusesATryFallsBackToSearching() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATSPA3") "?" else van(it) }
+        val saved = mutableListOf<String>()
+        val s = session("3", { saved += it }) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(listOf("ATSPA3", "ATSP0"), adapter.sent.filter { it.startsWith("ATSP") })
+        assertEquals(Link.Connected, s.state.value.link)
+        assertEquals(listOf("6"), saved)
+    }
+
+    @Test
+    fun connectsAndReportsLiveValues() = runTest {
+        val s = session { FakeAdapter(backgroundScope, answer = ::van) }
+        advanceTimeBy(5_000); runCurrent()
+        val state = s.state.value
+        val now = testScheduler.currentTime
+        assertEquals(Link.Connected, state.link)
+        assertEquals("AUTO, ISO 15765-4 (CAN 11/500)", state.protocol)
+        assertEquals(Reading.Value(50.0), state.reading(Signal.Speed, now))
+        assertEquals(Reading.Value(1726.0), state.reading(Signal.Rpm, now))
+        assertEquals(Reading.Value(12.6), state.reading(Signal.Battery, now))
+        assertEquals(Reading.NotReported, state.reading(Signal.Intake, now))
+        assertEquals(listOf("P0133"), state.checkEngine(now)?.codes)
+        assertTrue(state.checkEngine(now)!!.lampOn)
+    }
+
+    @Test
+    fun theSupportedListStopsWhereTheVanSaysItEnds() = runTest {
+        val adapter = FakeAdapter(backgroundScope, answer = ::van)
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("0120" !in adapter.sent)
+        assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D), s.state.value.supported)
+    }
+
+    @Test
+    fun theSupportedListFollowsEachRangeBit() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100" -> "41 00 98 38 00 01"
+                "0120" -> "41 20 00 02 20 00"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("0120" in adapter.sent && "0140" !in adapter.sent)
+        assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x2F, 0x33), s.state.value.supported)
+    }
+
+    @Test
+    fun anUnansweredRangeEndsTheListButNotTheConnection() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100" -> "41 00 98 38 00 01"
+                "0120" -> "41 20 00 00 00 01"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(1, adapter.sent.count { it == "0140" })
+        assertTrue("0160" !in adapter.sent)
+        assertEquals(Link.Connected, s.state.value.link)
+        assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D), s.state.value.supported)
+    }
+
+    @Test
+    fun aReplyLeftFromThePreviousConnectionIsSkipped() = runTest {
+        val s = session { FakeAdapter(backgroundScope, leftover = "41 0D 32\r\r>", answer = ::van) }
+        advanceTimeBy(5_000); runCurrent()
+        val now = testScheduler.currentTime
+        assertEquals("AUTO, ISO 15765-4 (CAN 11/500)", s.state.value.protocol)
+        // The CAN code layout reads `43 01 01 33` as P0133; the K-line layout would reject it.
+        assertEquals(listOf("P0133"), s.state.value.checkEngine(now)?.codes)
+    }
+
+    @Test
+    fun keepsAskingWhileTheIgnitionIsOff() = runTest {
+        var ignitionOn = false
+        val s = session { FakeAdapter(backgroundScope) { if (it == "0100" && !ignitionOn) "SEARCHING...\rUNABLE TO CONNECT" else van(it) } }
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(Link.Connecting, s.state.value.link)
+        ignitionOn = true
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(Link.Connected, s.state.value.link)
+    }
+
+    @Test
+    fun reportsLostAndReconnectsWhenTheLinkBreaks() = runTest {
+        val adapters = mutableListOf<FakeAdapter>()
+        val s = session { FakeAdapter(backgroundScope, answer = ::van).also { adapters += it } }
+        advanceTimeBy(5_000); runCurrent()
+        adapters.last().close()
+        // Noticed on the next request, which Speed's period keeps within 250 ms.
+        advanceTimeBy(300); runCurrent()
+        assertEquals(Link.Lost, s.state.value.link)
+        assertEquals(Reading.Missing, s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(2, adapters.size)
+        assertEquals(Link.Connected, s.state.value.link)
+    }
+
+    @Test
+    fun reportsLostWhenTheVanStopsAnswering() = runTest {
+        var running = true
+        val s = session { FakeAdapter(backgroundScope) { if (!running && it.startsWith("01")) "NO DATA" else van(it) } }
+        advanceTimeBy(5_000); runCurrent()
+        running = false
+        advanceTimeBy(15_000); runCurrent()
+        assertEquals(Link.Lost, s.state.value.link)
+    }
+
+    @Test
+    fun aRequestThatAlwaysTimesOutBacksOffLikeNoData() = runTest {
+        // Engine load answers only after the timeout, so each request waits out the timeout and the drain.
+        val adapter = FakeAdapter(backgroundScope, replyMs = { if (it == "0104") 2_100 else 20 }, answer = ::van)
+        val s = session { adapter }
+        advanceTimeBy(50_000); runCurrent()
+        assertEquals(GIVE_UP_AFTER, adapter.sent.count { it == "0104" })
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+    }
+
+    @Test
+    fun aRequestThatIsAlwaysRefusedBacksOffLikeNoData() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "0104") "7F 01 12" else van(it) }
+        session { adapter }
+        advanceTimeBy(50_000); runCurrent()
+        assertEquals(GIVE_UP_AFTER, adapter.sent.count { it == "0104" })
+    }
+
+    private fun TestScope.probing(
+        requests: Channel<Unit>,
+        runs: MutableList<ProbeRun>,
+        stopped: () -> Boolean = { true },
+        connect: () -> Transport,
+    ) = ObdSession(connect, { testScheduler.currentTime }, probeRequests = requests, stopped = stopped, probed = { runs += it })
+        .also { backgroundScope.launch { it.run() } }
+
+    @Test
+    fun theTestSendsOnlyItsListThenTheNormalSetupAndPollingResumes() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        // 2102 answers after the test's timeout: recorded as no reply, and the test goes on.
+        val adapter = FakeAdapter(backgroundScope, replyMs = { if (it == "2102") 1_800 else 20 }, answer = ::van)
+        val s = probing(requests, runs) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(ProbeState.Ready, s.state.value.probe)
+        val before = adapter.sent.size
+        // A second tap while the first waits is merged.
+        requests.trySend(Unit); requests.trySend(Unit)
+        advanceTimeBy(20_000); runCurrent()
+        val after = adapter.sent.drop(before)
+        val start = after.indexOf("ATH1")
+        val test = PROBE_COMMANDS + SETUP_COMMANDS + BROADCAST_HEADER
+        assertEquals(test, after.subList(start, start + test.size))
+        assertTrue(after.filter { c -> Signal.entries.none { it.command == c } }.all(::allowedInProbe))
+        assertEquals(1, after.count { it == "ATH1" })
+        assertTrue("010D" in after.drop(start + test.size))
+        val run = runs.single()
+        assertEquals(PROBE_COMMANDS, run.replies.map { it.command })
+        assertEquals(listOf(null, null), run.replies.filter { it.command == "2102" }.map { it.raw })
+        assertEquals(Triple("50 km/h", "1726", "83 C"), Triple(run.speed, run.rpm, run.coolant))
+        assertNull(run.problem)
+        assertEquals(ProbeState.Ready, s.state.value.probe)
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+    }
+
+    @Test
+    fun aLinkLostDuringTheTestReconnectsWithTheBroadcastHeaderBeforePolling() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        val adapters = mutableListOf<FakeAdapter>()
+        val s = probing(requests, runs) {
+            FakeAdapter(backgroundScope) { c -> if (c == "2103" && adapters.size == 1) null.also { adapters.last().close() } else van(c) }.also { adapters += it }
+        }
+        advanceTimeBy(5_000); runCurrent()
+        requests.trySend(Unit)
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(2, adapters.size)
+        assertEquals(Link.Connected, s.state.value.link)
+        val run = runs.single()
+        assertEquals(PROBE_COMMANDS.indexOf("2103"), run.replies.size)
+        assertTrue(run.problem != null)
+        // The reconnect sets the header and filter back before it polls again.
+        val again = adapters.last().sent
+        val firstPoll = again.indexOf("010D")
+        assertTrue(again.indexOf(BROADCAST_HEADER) in 0 until firstPoll && again.indexOf("ATCRA") in 0 until firstPoll && again.indexOf("ATH0") in 0 until firstPoll)
+        assertTrue("ATH1" !in again)
+    }
+
+    @Test
+    fun aTestLongerThanTheSilenceLimitKeepsTheLink() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        var connects = 0
+        val s = probing(requests, runs) { connects++; FakeAdapter(backgroundScope, replyMs = { if (it.startsWith("2")) 1_000 else 20 }, answer = ::van) }
+        advanceTimeBy(5_000); runCurrent()
+        requests.trySend(Unit)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(1, runs.size)
+        assertEquals(1, connects)
+        assertEquals(Link.Connected, s.state.value.link)
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+    }
+
+    @Test
+    fun theTestNeverRunsOffElevenBitCanAndKLineKeepsItsHeader() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATDPN") "A5" else van(it) }
+        val s = probing(requests, runs) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(ProbeState.Unavailable, s.state.value.probe)
+        requests.trySend(Unit)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(BROADCAST_HEADER !in adapter.sent && "ATH1" !in adapter.sent && runs.isEmpty())
+    }
+
+    @Test
+    fun theTestNeverRunsWhileMovingOrFromARequestMadeBeforeConnecting() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        var moving = false
+        val adapter = FakeAdapter(backgroundScope, answer = ::van)
+        requests.trySend(Unit)
+        probing(requests, runs, stopped = { !moving }) { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("ATH1" !in adapter.sent)
+        moving = true
+        requests.trySend(Unit)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue("ATH1" !in adapter.sent && runs.isEmpty())
+        assertTrue(adapter.sent.takeLast(5).any { it == "010D" })
+    }
+
+    @Test
+    fun testRequestsThatDoNotRunStillLetASilentVanBeNoticed() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        var running = true
+        val s = probing(requests, mutableListOf(), stopped = { false }) {
+            FakeAdapter(backgroundScope) { if (!running && it.startsWith("01")) "NO DATA" else van(it) }
+        }
+        advanceTimeBy(5_000); runCurrent()
+        running = false
+        backgroundScope.launch { while (true) { requests.trySend(Unit); delay(200) } }
+        advanceTimeBy(15_000); runCurrent()
+        assertEquals(Link.Lost, s.state.value.link)
+    }
+
+    @Test
+    fun aTestCancelledMidwayIsStillSaved() = runTest {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val runs = mutableListOf<ProbeRun>()
+        // Saving suspends, as a database write does, so it fails in a cancelled coroutine unless shielded.
+        val s = ObdSession(
+            { FakeAdapter(backgroundScope, replyMs = { if (it.startsWith("2")) 1_000 else 20 }, answer = ::van) },
+            { testScheduler.currentTime }, probeRequests = requests, probed = { yield(); runs += it },
+        )
+        val job = backgroundScope.launch { s.run() }
+        advanceTimeBy(5_000); runCurrent()
+        requests.trySend(Unit)
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(ProbeState.Running, s.state.value.probe)
+        job.cancel(); runCurrent()
+        assertTrue(job.isCancelled)
+        assertTrue(runs.single().replies.size < PROBE_COMMANDS.size)
+        assertEquals("Stopped by a car or source switch", runs.single().problem)
+    }
+
+    @Test
+    fun aLateReplyIsDrainedAndNeverReadAsTheNextOne() = runTest {
+        val elm = Elm(FakeAdapter(backgroundScope, replyMs = { if (it == "010D") 2_500 else 20 }, answer = ::van), backgroundScope)
+        assertNull(elm.send("010D", 2_000))
+        assertEquals("41 0C 1A F8", elm.send("010C", 2_000)?.trim())
+    }
+
+    @Test
+    fun noPromptAtAllMeansTheLinkIsGone() = runTest {
+        val elm = Elm(FakeAdapter(backgroundScope) { null }, backgroundScope)
+        val failure = runCatching { elm.send("010D", 2_000) }.exceptionOrNull()
+        assertTrue(failure is LinkLost)
+    }
+
+    private fun h1(command: String): String = when (command) {
+        "21A0" -> VAN_21A0
+        "21A1" -> VAN_21A1
+        "2101" -> VAN_2101
+        else -> van(command)
+    }
+
+    private fun TestScope.recording(rows: MutableList<DriveLogRow>, on: () -> Boolean = { true }, connect: () -> Transport) =
+        ObdSession(connect, { testScheduler.currentTime }, recording = on, logged = { rows += it }).also { backgroundScope.launch { it.run() } }
+
+    @Test
+    fun theRecorderSendsItsListEveryTenSecondsWhileMovingThenTheBroadcastHeader() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        val adapter = FakeAdapter(backgroundScope, answer = ::h1)
+        val s = recording(rows) { adapter }
+        advanceTimeBy(25_000); runCurrent()
+        val turn = DRIVE_LOG_COMMANDS + BROADCAST_HEADER
+        val starts = adapter.sent.indices.filter { adapter.sent[it] == "ATSH7E1" }
+        assertEquals(2, starts.size)
+        for (start in starts) {
+            assertEquals(turn, adapter.sent.subList(start, start + turn.size))
+            assertTrue(adapter.sent[start + turn.size].let { it.startsWith("01") || it == "ATRV" || it == "03" })
+        }
+        assertEquals(2, rows.size)
+        // The van in this test is moving at 50 km/h, and the row carries it.
+        assertEquals(50.0, rows.last().readings[Signal.Speed])
+        assertEquals(33, cellOf(rows.last(), "gbx_b41_c")?.toInt())
+        assertEquals(Link.Connected, s.state.value.link)
+    }
+
+    @Test
+    fun theRecorderSendsNothingWhileOffAndStartsWhenTurnedOn() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        var on = false
+        val adapter = FakeAdapter(backgroundScope, answer = ::h1)
+        recording(rows, { on }) { adapter }
+        advanceTimeBy(30_000); runCurrent()
+        assertTrue(adapter.sent.none { it.startsWith("21") || it.startsWith("ATSH7E") } && rows.isEmpty())
+        on = true
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(1, rows.size)
+    }
+
+    @Test
+    fun aLateGearboxReplyEndsTheTurnAndSpeedStaysFresh() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        val adapter = FakeAdapter(backgroundScope, replyMs = { if (it == "21A0") 1_800 else 20 }, answer = ::h1)
+        val s = recording(rows) { adapter }
+        advanceTimeBy(12_500); runCurrent()
+        assertTrue("21A1" !in adapter.sent && "2101" !in adapter.sent)
+        assertEquals(BROADCAST_HEADER, adapter.sent[adapter.sent.indexOf("21A0") + 1])
+        assertEquals(mapOf("7E1 21A0" to null), rows.single().replies)
+        assertEquals(Link.Connected, s.state.value.link)
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+    }
+
+    @Test
+    fun aRecorderTheVanNeverAnswersBacksOffToOnceAMinute() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        val adapter = FakeAdapter(backgroundScope) { if (it.startsWith("21")) "7F 21 12" else van(it) }
+        recording(rows) { adapter }
+        advanceTimeBy(85_000); runCurrent()
+        assertEquals(3, rows.size)
+        advanceTimeBy(10_000); runCurrent()
+        assertEquals(4, rows.size)
+    }
+
+    @Test
+    fun theRecorderNeverRunsOffElevenBitCan() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATDPN") "A5" else h1(it) }
+        recording(rows) { adapter }
+        advanceTimeBy(30_000); runCurrent()
+        assertTrue(adapter.sent.none { it.startsWith("21") || it.startsWith("ATSH") } && rows.isEmpty())
+    }
+
+    private fun cellOf(row: DriveLogRow, column: String) = DRIVE_LOG_HEADER.split(",").zip(row.csv().split(",")).toMap()[column]
+}
