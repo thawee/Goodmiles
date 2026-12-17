@@ -174,6 +174,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         strip?.let { windowManager.removeView(it) }
         strip = null
         super.onDestroy()
+        Dashboard.vehicle.value = null
     }
 
     /** Listens to GPS once fine location is allowed. Without a GPS receiver or the permission, [Dashboard.gps] stays null. */
