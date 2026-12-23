@@ -151,6 +151,7 @@ internal fun ColumnScope.ConnectionScreen() = Row(Modifier.fillMaxWidth().weight
                 ReadingsTest(v, now)
                 GearboxRecording(v)
             }
+            SendToPhone()
         }
     }
 }

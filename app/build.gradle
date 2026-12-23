@@ -13,8 +13,8 @@ android {
         applicationId "apincer.android.dashboard"
         minSdk 29
         targetSdk 37
-        versionCode 19
-        versionName "0.7.12-pilot"
+        versionCode 20
+        versionName "0.7.13-pilot"
     }
 
     compileOptions {
@@ -50,6 +50,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

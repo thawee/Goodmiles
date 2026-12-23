@@ -51,6 +51,10 @@ The workflow runs the release unit tests, builds and signs the APK, and attaches
 
 Only a copy signed with the release key can update from GitHub, so a debug build cannot. Versions before 0.7.11 have no updater and need one install by hand.
 
+## Send to phone
+
+**Connection details → Send to phone** appears once there are test results or recorded rows. It shows a QR code for a small page on the head unit, at `http://<address>:<port>/<random key>/`, where a phone on the same hotspot or Wi-Fi can download the drive log and download or copy the test results. The server runs only while the QR code is on screen, listens only on the local network address, and serves only those two files. It uses plain HTTP, so use a hotspot or Wi-Fi network you trust. A hotspot that keeps its devices apart blocks it; use **Save results** or **Save log** then.
+
 ## Emulator
 
 Two emulators are set up at 1280 × 720, landscape, 160 dpi. `H1_Android10` runs Android 10 (API 29), the same version as the head unit. `H1_HeadUnit` runs API 34 and checks that newer Android behaves the same. Run one at a time.
