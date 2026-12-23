@@ -15,6 +15,7 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import javax.net.ssl.SSLException
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,8 @@ object Updates {
                 Log.w(TAG, "Update step failed", e)
                 val reason = when (e) {
                     is UnknownHostException, is SocketException, is SocketTimeoutException -> "GitHub could not be reached. Check the internet connection."
+                    // A wrong clock after a boot fails here too, since certificates carry dates.
+                    is SSLException -> "The secure connection to GitHub could not be verified. Check the date and time, or try another network."
                     else -> e.message ?: e.javaClass.simpleName
                 }
                 _state.value = UpdateState.Failed(reason, release, byHand = reason != DIFFERENT_KEY)
