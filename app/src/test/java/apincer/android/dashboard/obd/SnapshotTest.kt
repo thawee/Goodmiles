@@ -16,7 +16,7 @@ import org.junit.Test
 class SnapshotTest {
     private val live = VehicleState(
         link = Link.Connected,
-        notReported = setOf(Signal.Intake),
+        notReported = setOf(Signal.Intake, Signal.Atf),
         samples = mapOf(
             Signal.Speed to Sample(50.0, 1_000),
             Signal.Rpm to Sample(1725.75, 1_000),

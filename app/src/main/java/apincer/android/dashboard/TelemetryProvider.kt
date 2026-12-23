@@ -31,7 +31,8 @@ class TelemetryProvider : ContentProvider() {
             Link.Lost -> "lost"
         }
         return MatrixCursor(arrayOf("connection", "coolant_c", "atf_c"), 1).apply {
-            newRow().add(connection).add(snapshot?.coolantC.readingValue()).add(snapshot?.atfC.readingValue())
+            // Femto cannot show that the ATF reading is unconfirmed, so it gets none yet.
+            newRow().add(connection).add(snapshot?.coolantC.readingValue()).add(null)
         }
     }
 

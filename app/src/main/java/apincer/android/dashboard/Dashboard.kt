@@ -181,6 +181,7 @@ object Dashboard {
         ServiceLog.open(context, carId)
         ProbeResults.load(context)
         DriveRecording.load(context)
+        Updates.load(context)
         recordGearbox.value = p.getBoolean(RECORD_GEARBOX, false)
         stripCorner.value = StripCorner.parse(p.getString(STRIP_CORNER, null))
         stripReadings.value = StripReading.parse(p.getStringSet(STRIP_READINGS, null))

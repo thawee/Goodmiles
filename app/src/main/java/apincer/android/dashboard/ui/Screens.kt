@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,8 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,31 +49,33 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.EngineLimit
+import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.Gearbox
 import apincer.android.dashboard.Level
 import apincer.android.dashboard.Link
 import apincer.android.dashboard.R
 import apincer.android.dashboard.Reading
 import apincer.android.dashboard.Scenario
-import apincer.android.dashboard.ServiceState
 import apincer.android.dashboard.ServiceLog
+import apincer.android.dashboard.ServiceState
 import apincer.android.dashboard.Snapshot
 import apincer.android.dashboard.SpeedSource
 import apincer.android.dashboard.SpeedWarning
 import apincer.android.dashboard.Status
 import apincer.android.dashboard.StripCorner
+import apincer.android.dashboard.UpdateState
+import apincer.android.dashboard.Updates
 import apincer.android.dashboard.altitudeText
 import apincer.android.dashboard.boostKpa
-import apincer.android.dashboard.engineStopped
 import apincer.android.dashboard.distanceSinceRefuel
+import apincer.android.dashboard.engineStopped
 import apincer.android.dashboard.faultStatus
 import apincer.android.dashboard.map
 import apincer.android.dashboard.serviceStatus
@@ -321,9 +323,14 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
         }
     } else {
         val due = serviceStatus(s)
+        val update by Updates.state.collectAsStateWithLifecycle()
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Maint, Screen.RoadTrip, Screen.Settings)) {
-                NavButton(target.title.removeSuffix(" details"), target.icon, if (target == Screen.Maint) due else null) { onScreen(target) }
+                NavButton(target.title.removeSuffix(" details"), target.icon, when (target) {
+                    Screen.Maint -> due
+                    Screen.Settings -> Status("Update", Level.Quiet).takeIf { update is UpdateState.Available || update is UpdateState.Ready }
+                    else -> null
+                }) { onScreen(target) }
             }
         }
     }
@@ -340,12 +347,14 @@ private fun DriveTemperatures(s: Snapshot, modifier: Modifier, size: TextUnit) {
 @Composable
 private fun DriveTemperature(s: Snapshot, limit: EngineLimit, name: String, reading: Reading<Int>, rising: Boolean, icon: Int, modifier: Modifier, size: TextUnit) {
     val threshold = s.alerts[limit]
-    val note = threshold?.let { "High · limit ${limit.text(it)}" } ?: RISING.takeIf { rising }
+    val note = threshold?.let { "High · limit ${limit.text(it)}" } ?: RISING.takeIf { rising } ?: UNCONFIRMED.takeIf { limit == EngineLimit.Atf && reading is Reading.Value }
     Metric(name, reading, "°C", modifier, size = size, widest = "188", icon = icon, note = note,
-        noteColor = if (threshold != null) Palette.Amber else Palette.Text, noteLine = true, valueColor = s.tint(limit))
+        noteColor = if (threshold != null) Palette.Amber else if (rising) Palette.Text else Palette.Muted, noteLine = true, valueColor = s.tint(limit))
 }
 
 private const val NOT_MEASURED = "Not measured yet"
+/** Under ATF until a scan tool confirms the byte it is read from. */
+private const val UNCONFIRMED = "Unconfirmed"
 internal const val RISING = "↑ Rising"
 
 @Composable
@@ -397,7 +406,7 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
         // Intake air beside outside air, so a hot intake reads against the weather.
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()
-            if (s.car?.gearbox != Gearbox.Manual) Metric("Gearbox (ATF)", s.atfC, "°C", m, icon = R.drawable.ic_gearbox, valueColor = s.tint(EngineLimit.Atf), noteLine = true)
+            if (s.car?.gearbox != Gearbox.Manual) Metric("Gearbox (ATF)", s.atfC, "°C", m, icon = R.drawable.ic_gearbox, valueColor = s.tint(EngineLimit.Atf), note = UNCONFIRMED.takeIf { s.atfC is Reading.Value }, noteColor = Palette.Muted, noteLine = true)
             Metric("Intake air", s.intakeC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
             Metric("Outside air", s.outsideC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
             val baro = s.baroKpa
@@ -561,6 +570,8 @@ private fun ColumnScope.SettingsScreen(
             AboutRow("Orientation", if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) "Landscape" else "Portrait")
             AboutRow("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
             AboutRow("App", "${context.packageManager.getPackageInfo(context.packageName, 0).versionName}")
+            Spacer(Modifier.height(24.dp))
+            UpdateSettings()
             Spacer(Modifier.height(24.dp))
             BackupSettings()
             Spacer(Modifier.height(24.dp))

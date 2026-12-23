@@ -99,12 +99,21 @@ fun isoTpBytes(raw: String): List<Int>? {
 
 private fun String.isHex() = all { it in '0'..'9' || it in 'A'..'F' }
 
-/** Two gearbox bytes from run 1 (tasks/probe-2026-11-22.md), each minus 40: byte 40 matched the coolant reading. */
+/** Two unconfirmed gearbox temperature candidates, each minus 40. Neither is coolant (tasks/probe-2026-12-23.md). */
 data class GearboxTemps(val byte40C: Int, val byte41C: Int)
 
 /** Null unless [bytes] is a positive 21A0 reply (`61 A0`) long enough to hold byte 41. */
 fun gearboxTemps(bytes: List<Int>): GearboxTemps? =
     if (bytes.size >= 42 && bytes[0] == 0x61 && bytes[1] == 0xA0) GearboxTemps(bytes[40] - 40, bytes[41] - 40) else null
+
+/**
+ * The ATF candidate in a 21A0 reply: byte 41 minus 40, unconfirmed. Only a reply of the H-1's exact length counts, because
+ * other Hyundais answer 21A0 in other layouts. 00 and FF are what an absent sensor reads, not temperatures.
+ */
+fun h1AtfC(raw: String): Double? =
+    isoTpBytes(raw)?.takeIf { it.size == H1_21A0_BYTES && it[41] in 0x01..0xFE }?.let(::gearboxTemps)?.byte41C?.toDouble()
+
+private const val H1_21A0_BYTES = 54
 
 /** A saved run with its decoded gearbox line moved to the top, so the screen shows it without scrolling. */
 fun gearboxFirst(run: String): String {

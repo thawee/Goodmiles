@@ -32,11 +32,11 @@ internal const val BROADCAST_HEADER = "ATSH7DF"
 
 /**
  * Connects, sets the adapter up, polls the van and reconnects with backoff whenever the link breaks. Read-only: it never
- * clears codes or sends anything but AT setup, mode 01, mode 03, `ATRV` and the fixed [PROBE_COMMANDS] and
+ * clears codes or sends anything but AT setup, mode 01, mode 03, `ATRV`, the gearbox read `21A0` and the fixed [PROBE_COMMANDS] and
  * [DRIVE_LOG_COMMANDS] (DESIGN.md). [lastProtocol] is the protocol number found in this car before, and [foundProtocol]
  * saves a new one. A request on [probeRequests] runs the Hyundai readings test between polls, only while [stopped], and
  * [probed] receives each run. While [recording], the drive recorder runs every [DRIVE_LOG_PERIOD_MS], moving or not,
- * and [logged] receives each row.
+ * and [logged] receives each row. [hyundai] adds the gearbox temperature request, on 11-bit CAN only.
  */
 class ObdSession(
     private val connect: () -> Transport,
@@ -48,6 +48,7 @@ class ObdSession(
     private val probed: suspend (ProbeRun) -> Unit = {},
     private val recording: () -> Boolean = { false },
     private val logged: suspend (DriveLogRow) -> Unit = {},
+    private val hyundai: Boolean = false,
 ) {
     private val _state = MutableStateFlow(VehicleState())
     val state: StateFlow<VehicleState> = _state
@@ -95,7 +96,9 @@ class ObdSession(
         val can = isCan(number)
         val elevenBit = number == "6" || number == "8"
         if (elevenBit) ask(BROADCAST_HEADER)
-        val polled = Signal.entries.filter { it.pid == null || it.pid in supported }
+        val polled = Signal.entries.filter {
+            if (it == Signal.Atf) hyundai && elevenBit else it.pid == null || it.pid in supported
+        }
         _state.value = VehicleState(
             link = Link.Connected,
             protocol = (ask("ATDP") as? Reply.Data)?.lines?.firstOrNull(),
@@ -139,6 +142,28 @@ class ObdSession(
             }
         }
 
+        val asked = mutableMapOf<Signal, Long>()
+        val misses = mutableMapOf<Signal, Int>()
+
+        /** Takes one 21A0 reply as the ATF turn, whoever asked for it. */
+        fun recordAtf(raw: String?) {
+            val value = raw?.let(::h1AtfC)
+            asked[Signal.Atf] = nowMs()
+            misses[Signal.Atf] = if (value != null) 0 else (misses[Signal.Atf] ?: 0) + 1
+            if (value != null) _state.update { it.copy(samples = it.samples + (Signal.Atf to Sample(value, nowMs()))) }
+        }
+
+        /** Asks the gearbox alone, then restores the broadcast header. Returns whether it answered. */
+        suspend fun atfTurn(): Boolean {
+            val raw = try {
+                if (elm.send("ATSH7E1", ECU_REPLY_MS) == null) null else elm.send(Signal.Atf.command, ECU_REPLY_MS)
+            } finally {
+                ask(BROADCAST_HEADER)
+            }
+            recordAtf(raw)
+            return raw?.let(::isoTpBytes)?.firstOrNull() == 0x61
+        }
+
         /**
          * One recorder turn. It runs while driving, so it stops at the first request that gets no reply rather than
          * waiting out the rest, which keeps speed fresh. Only the header changes, so the broadcast header alone restores
@@ -162,12 +187,12 @@ class ObdSession(
                 DRIVE_LOG_SIGNALS.associateWith { (live.reading(it, now) as? Reading.Value)?.value },
                 keyedReplies(replies),
             )
+            // The recorder has just read the same reply, so the gearbox is not asked twice.
+            if (Signal.Atf in polled) recordAtf(row.replies["7E1 21A0"])
             logged(row)
             return row.answered
         }
 
-        val asked = mutableMapOf<Signal, Long>()
-        val misses = mutableMapOf<Signal, Int>()
         var lastAnswerMs = nowMs()
         // The first turn waits one period, so its row already carries live readings.
         var logDueMs = nowMs() + DRIVE_LOG_PERIOD_MS
@@ -189,6 +214,11 @@ class ObdSession(
                     // The test can outlast the silence limit, and the van answered it rather than the polls.
                     lastAnswerMs = nowMs()
                 }
+                continue
+            }
+            if (signal == Signal.Atf) {
+                if (atfTurn()) lastAnswerMs = nowMs()
+                if (nowMs() - lastAnswerMs > SILENT_MS) throw LinkLost("The vehicle stopped answering")
                 continue
             }
             asked[signal] = nowMs()

@@ -22,6 +22,8 @@ enum class Signal(val label: String, val command: String, val pid: Int?, val per
     /** The outside air pressure, which changes only with altitude and weather. */
     Baro("Air pressure", "0133", 0x33, 10_000, 60_000),
     Ambient("Outside air", "0146", 0x46, 10_000, 60_000),
+    /** Byte 41 of the H-1 gearbox's own reply, the unconfirmed candidate the owner chose (tasks/probe-2026-12-23.md). */
+    Atf("Gearbox (ATF)", "21A0", null, 10_000, 30_000),
     Battery("Battery", "ATRV", null, 5_000, 10_000),
     EcuVoltage("ECU supply voltage", "0142", 0x42, 5_000, 10_000),
     FuelRailPressure("Fuel rail pressure", "0123", 0x23, 2_000, 10_000),
@@ -37,7 +39,8 @@ data class VehicleState(
     val link: Link = Link.Connecting,
     /** The adapter's own description, such as `AUTO, ISO 15765-4 (CAN 11/500)`, for Connection details. */
     val protocol: String? = null,
-    val notReported: Set<Signal> = emptySet(),
+    /** ATF stays absent until a connection shows this car can be asked for it. */
+    val notReported: Set<Signal> = setOf(Signal.Atf),
     /** Every mode 01 PID the van reports, without the range PIDs 20, 40 and so on; empty until known. */
     val supported: Set<Int> = emptySet(),
     val samples: Map<Signal, Sample> = emptyMap(),
@@ -64,8 +67,7 @@ data class VehicleState(
 }
 
 /**
- * The screens' view of the live link. ATF has no OBD source on this van, and fuel economy is not built yet, so they show
- * as not set up rather than as faults. [Snapshot.moving] is the service's
+ * The screens' view of the live link. Fuel economy is not built yet, so it shows as not set up rather than as a fault. [Snapshot.moving] is the service's
  * motion guard.
  */
 fun VehicleState.snapshot(nowMs: Long): Snapshot {
@@ -76,7 +78,7 @@ fun VehicleState.snapshot(nowMs: Long): Snapshot {
         speedKmh = whole(Signal.Speed),
         rpm = whole(Signal.Rpm),
         coolantC = whole(Signal.Coolant),
-        atfC = Reading.NotReported,
+        atfC = whole(Signal.Atf),
         batteryV = reading(Signal.Battery, nowMs),
         ecuVoltageV = reading(Signal.EcuVoltage, nowMs),
         fuelRailPressureMpa = reading(Signal.FuelRailPressure, nowMs),

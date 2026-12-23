@@ -42,7 +42,7 @@ Replaces the cold and warm test runs. One ordinary drive of at least 20 minutes,
 For a day without a drive. About 30 to 40 minutes, in P with the parking brake on.
 
 1. Install 0.7.5 over the existing app.
-2. Start the engine cold and run the readings test straight away (run 2). Check the `Gearbox 21A0` line at the top: byte 40 should match the app's coolant.
+2. Start the engine cold and run the readings test straight away (run 2). Note both values on the `Gearbox 21A0` line at the top. Byte 40 is not coolant: it read 38 C with coolant at 66 C on 2026-12-23.
 3. While the engine idles for about 20 minutes, check the strip over Maps navigation (turn banner, route preview `Start` button, any dialog) and, in Settings > Speed source, pick GPS, allow location and read the `Now:` line, then pick the source you prefer.
 4. Once the coolant gauge sits at its normal position, run the test again (run 3). Byte 41 rising by even 5 to 15 C at idle supports it being ATF. Optional: one more run with the selector in N.
 5. Press `Save results` once and copy the file to the USB stick.
@@ -68,7 +68,8 @@ The speed comparison, the speed warning chime and the after-drive run wait for a
 ## Current limits
 
 - Standard engine OBD readings and stored codes only; no code clearing, coding, actuators, ABS or airbag diagnostics.
-- ATF temperature is unavailable until a verified Hyundai-specific request and decoding are established. Oil temperature is not implemented.
+- The Engine screen shows ECU supply voltage (PID `0142`, V) and fuel rail gauge pressure (PID `0123`, MPa) when the ECU advertises them. Check both live readings on the H-1. The battery-at-OBD-socket reading still comes from the adapter.
+- The public 2007–2013 H-1 TQ profile lists ATF temperature. The i30/Elantra definition uses `7E1 / 21A0` and subtracts 40 from the first data byte. That byte is `FF` in the cold H-1 capture, which would decode to 215 °C. Capture the Goodmiles gearbox data alongside a Hyundai-capable scan tool's ATF reading at cold start and at several points during warm-up to validate the H-1's payload offset and conversion before enabling a dashboard value or warning. Oil temperature is not implemented. [H-1 profile](https://obdlens.com/vehicles/profiles/legacy-0438-hyundai-07f1898004/), [i30/Elantra ATF definition](https://obd2australia.com.au/auto-transmission-temperature-pids/#HYUNDAI)
 - Fuel economy and external temperature probes are not implemented. No diesel fuel-use estimate is inferred from engine load or a petrol formula.
 - The adapter is reported to sleep 30 minutes after the car stops, but its sleep current and wake-up on engine start are not verified. Unplug it before longer stops until step 8 shows the overnight drain.
 - Actual BT-015/H-1 transport, ECU replies, update rate and head-unit Bluetooth access remain untested until delivery.

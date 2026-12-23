@@ -36,7 +36,7 @@ MANUFACTURER = {
 NOT_SUPPORTED = {("7E1", "21A%d" % n) for n in range(2, 6)}
 
 # The H-1 gearbox's whole 21A0 reply from run 1 (tasks/probe-2026-11-22.md), engine off. Byte 40 (counting the 61) was
-# the coolant plus 40 and byte 41 is a candidate gearbox temperature, so Van.gearbox moves both.
+# 31 C and byte 41 33 C. Byte 41 is the ATF candidate and neither is coolant (tasks/probe-2026-12-23.md).
 H1_21A0 = bytes.fromhex("61A0FFFFFF02" + "00" * 14 + "08000032000014" "FF0068650068FF" "00680000320C47" "49000000000009" "0000C03F0044")
 assert len(H1_21A0) == 54 and H1_21A0[40] == 0x47 and H1_21A0[41] == 0x49
 
@@ -66,9 +66,9 @@ class Van:
         return int(min(90, 20 + time.monotonic() - self.start))
 
     def gearbox(self):
-        """The H-1's 21A0 reply with byte 40 on the simulated coolant and byte 41 rising from run 1's 33 C, 1 C every 20 s."""
+        """The H-1's 21A0 reply with bytes 40 and 41 rising from run 1's 31 C and 33 C, 1 C every 30 s and 20 s."""
         data = bytearray(H1_21A0)
-        data[40] = self.coolant() + 40
+        data[40] = int(min(90, 31 + (time.monotonic() - self.start) / 30)) + 40
         data[41] = int(min(90, 33 + (time.monotonic() - self.start) / 20)) + 40
         return bytes(data)
 

@@ -90,6 +90,19 @@ class ReadingsProbeTest {
     }
 
     @Test
+    fun atfIsByte41OfTheH1sOwnReplyAndNothingElse() {
+        // 2026-12-23, coolant 66 C: byte 40 read 38 C and byte 41 read 43 C.
+        val warm = "036\r0:61A0FFFFFF02\r1:680C000000000C\r2:0000040C000064\r3:0800C832003214\r4:FF0C7E8E8A7EFF\r5:C87E00C8320C4E\r6:53000000000007\r7:0100C03F004400"
+        assertEquals(43.0, h1AtfC(warm)!!, 0.0)
+        assertNull(h1AtfC(warm.replace("6:53", "6:FF")))
+        assertNull(h1AtfC(warm.replace("6:53", "6:00")))
+        // One byte shorter: another model's layout.
+        assertNull(h1AtfC(warm.replace("036", "035")))
+        assertNull(h1AtfC("NO DATA"))
+        assertNull(h1AtfC("7F2112"))
+    }
+
+    @Test
     fun runOnesGearboxReplyDecodesToItsTwoTemperatures() {
         val bytes = isoTpBytes(RUN_1_21A0)!!
         assertEquals(54, bytes.size)

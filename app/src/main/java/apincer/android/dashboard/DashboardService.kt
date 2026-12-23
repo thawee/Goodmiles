@@ -118,6 +118,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                 delay(TICK_MS)
             }
         }
+        lifecycleScope.launch { Updates.checkDaily(applicationContext) }
         lifecycleScope.launch {
             connectionTargets(Dashboard.source, ServiceLog.view.map { it.car }).collectLatest { target ->
                 Dashboard.vehicle.value = null
@@ -144,6 +145,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                         // The requests are Hyundai's own, so a switch to another car stops them whatever the setting.
                         recording = { Dashboard.recordGearbox.value && car.isHyundai },
                         logged = DriveRecording::append,
+                        hyundai = car.isHyundai,
                     )
                     launch { session.state.collect { Dashboard.vehicle.value = it } }
                     // The log is how a van test is read back over adb.

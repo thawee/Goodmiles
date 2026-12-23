@@ -10,7 +10,7 @@ See [H-1 setup and arrival-day checks](docs/h1-first-drive.md).
 
 ## Femto launcher integration
 
-Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in a compatible Femto build. The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading remains hidden until it is validated.
+Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in a compatible Femto build. The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading is left out until it is validated. Goodmiles itself shows it, marked `Unconfirmed`.
 
 Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
 
@@ -36,14 +36,20 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 
 Keep the signing keystore backed up. Android requires the same signing certificate to update an existing installation, including head units running a pilot build.
 
-Update `versionCode` and `versionName` in `app/build.gradle` as needed, then push a version tag from the commit you want to ship.
+Raise both `versionCode` and `versionName` in `app/build.gradle`, then push an annotated tag named `v` plus the version name. The workflow stops when the tag and the version name differ, or when the version code is not higher than the latest release. The tag message becomes the notes the app shows.
 
 ```sh
-git tag -a v0.7.8-pilot -m "Goodmiles 0.7.8-pilot"
-git push origin v0.7.8-pilot
+git tag -a v0.7.12-pilot -m "What changed, in a sentence or two."
+git push origin v0.7.12-pilot
 ```
 
-The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` to the GitHub release for that tag.
+The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` and `goodmiles-update.txt` to the GitHub release for that tag.
+
+### App update
+
+**Settings → App update** reads `goodmiles-update.txt` from the latest release when you press **Check for updates**, and once a day while the dashboard service runs. The file holds the version code and name, the tag, and the size and SHA-256 of the APK, then a blank line and the notes. Goodmiles downloads the APK only when you ask, checks the size, SHA-256, app ID, version code and signing certificate, then asks Android to install it. Android needs **Install unknown apps** allowed for Goodmiles once and asks for confirmation each time. Play Protect or the head unit can still block it.
+
+Only a copy signed with the release key can update from GitHub, so a debug build cannot. Versions before 0.7.11 have no updater and need one install by hand.
 
 ## Emulator
 
@@ -92,7 +98,7 @@ adb logcat -s Obd:I
 
 Stop the simulator to see `Lost`, and start it again to see the app reconnect. The extra is saved like the Settings choice, so the app stays on the adapter after a restart. Pass `--es obd "''"` to return to Demo values.
 
-With `--h1` the simulator also answers the Hyundai readings test (Connection details, shown for a Hyundai vehicle such as the H-1 preset). It honours `ATSH`, `ATCRA` and `ATH1`: with headers on, `0100` lists 7E8 and 7E9; 7E1 `21A0` gets the H-1's own 54-byte reply from the first run on the van, with byte 40 following the simulated coolant and byte 41 rising slowly from 33 C, so a later run shows a higher byte 41; 7E1 `21A1` to `21A5` get `7F 21 12`; 7E0 `2101` and `2107`, and 7C6 `22B002` after `ATCRA7CE` get Sorento-shaped multi-frame replies with the value bytes at the Sorento offsets; every other Mode 21 or 22 request gets `NO DATA`. Each Mode 21 or 22 reply takes 0.4 s, so the simulator can be stopped in the middle of a test. A Mode 01 request on any header but 7DF, or with a receive filter set, gets `NO DATA`, so a test that did not restore the normal setup shows as missing readings.
+With `--h1` the simulator also answers the Hyundai readings test (Connection details, shown for a Hyundai vehicle such as the H-1 preset). It honours `ATSH`, `ATCRA` and `ATH1`: with headers on, `0100` lists 7E8 and 7E9; 7E1 `21A0` gets the H-1's own 54-byte reply from the first run on the van, with bytes 40 and 41 rising slowly from 31 C and 33 C, so a later run shows a higher byte 41; 7E1 `21A1` to `21A5` get `7F 21 12`; 7E0 `2101` and `2107`, and 7C6 `22B002` after `ATCRA7CE` get Sorento-shaped multi-frame replies with the value bytes at the Sorento offsets; every other Mode 21 or 22 request gets `NO DATA`. Each Mode 21 or 22 reply takes 0.4 s, so the simulator can be stopped in the middle of a test. A Mode 01 request on any header but 7DF, or with a receive filter set, gets `NO DATA`, so a test that did not restore the normal setup shows as missing readings.
 
 A paired Bluetooth adapter is chosen in Connection details, or with `--es obd 'bt:00:1D:A5:68:98:8B\|OBDII'`, its address and the name to show. The emulator has no Bluetooth, so there the log shows `problem=This head unit has no Bluetooth` and the app keeps retrying without a crash. The Bluetooth link itself is proven only on the head unit with the real adapter.
 

@@ -44,6 +44,8 @@ internal fun EngineWarningSettings(s: Snapshot) {
         }
         if (limit == EngineLimit.Atf && s.atfC == Reading.NotReported) {
             Text("Works once the app can read this van's gearbox temperature.", style = label(16.sp))
+        } else if (limit == EngineLimit.Atf) {
+            Text("The gearbox temperature is unconfirmed. Do not rely on this warning alone.", style = label(16.sp))
         }
     }
     Spacer(Modifier.height(12.dp))

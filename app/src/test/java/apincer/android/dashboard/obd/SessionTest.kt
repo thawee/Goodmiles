@@ -472,5 +472,64 @@ class SessionTest {
         assertTrue(adapter.sent.none { it.startsWith("21") || it.startsWith("ATSH") } && rows.isEmpty())
     }
 
+    private fun TestScope.gearbox(rows: MutableList<DriveLogRow> = mutableListOf(), record: Boolean = false, hyundai: Boolean = true, connect: () -> Transport) =
+        ObdSession(connect, { testScheduler.currentTime }, recording = { record }, logged = { rows += it }, hyundai = hyundai)
+            .also { backgroundScope.launch { it.run() } }
+
+    @Test
+    fun aHyundaiShowsAtfAndEveryGearboxReadIsFollowedByTheBroadcastHeader() = runTest {
+        val adapter = FakeAdapter(backgroundScope, answer = ::h1)
+        val s = gearbox { adapter }
+        advanceTimeBy(25_000); runCurrent()
+        assertEquals(Reading.Value(33), s.state.value.snapshot(testScheduler.currentTime).atfC)
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+        val reads = adapter.sent.indices.filter { adapter.sent[it] == "21A0" }
+        assertEquals(3, reads.size)
+        for (i in reads) assertEquals(listOf("ATSH7E1", "21A0", BROADCAST_HEADER), adapter.sent.subList(i - 1, i + 2))
+    }
+
+    @Test
+    fun anotherMakeOrProtocolIsNeverAskedForAtf() = runTest {
+        val other = FakeAdapter(backgroundScope, answer = ::h1)
+        val s = gearbox(hyundai = false) { other }
+        val kLine = FakeAdapter(backgroundScope) { if (it == "ATDPN") "A5" else h1(it) }
+        gearbox { kLine }
+        advanceTimeBy(25_000); runCurrent()
+        assertTrue((other.sent + kLine.sent).none { it == "21A0" || it == "ATSH7E1" })
+        assertEquals(Reading.NotReported, s.state.value.snapshot(testScheduler.currentTime).atfC)
+    }
+
+    @Test
+    fun aGearboxThatRefusesBacksOffAndShowsNoAtf() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "21A0") "7F 21 12" else van(it) }
+        val s = gearbox { adapter }
+        advanceTimeBy(50_000); runCurrent()
+        assertEquals(GIVE_UP_AFTER, adapter.sent.count { it == "21A0" })
+        assertEquals(Reading.Missing, s.state.value.snapshot(testScheduler.currentTime).atfC)
+        assertEquals(Link.Connected, s.state.value.link)
+    }
+
+    @Test
+    fun aSlowGearboxLeavesSpeedFresh() = runTest {
+        val adapter = FakeAdapter(backgroundScope, replyMs = { if (it == "21A0") 1_800 else 20 }, answer = ::h1)
+        val s = gearbox { adapter }
+        repeat(300) {
+            advanceTimeBy(100); runCurrent()
+            if (testScheduler.currentTime > 5_000) assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+        }
+    }
+
+    @Test
+    fun theRecordersReplyServesAtfToo() = runTest {
+        val rows = mutableListOf<DriveLogRow>()
+        val adapter = FakeAdapter(backgroundScope, answer = ::h1)
+        val s = gearbox(rows, record = true) { adapter }
+        advanceTimeBy(65_000); runCurrent()
+        assertEquals(Reading.Value(33), s.state.value.snapshot(testScheduler.currentTime).atfC)
+        assertTrue(rows.size >= 5)
+        // Only the reads before the recorder's first turn are extra.
+        assertTrue(adapter.sent.count { it == "21A0" } <= rows.size + 2)
+    }
+
     private fun cellOf(row: DriveLogRow, column: String) = DRIVE_LOG_HEADER.split(",").zip(row.csv().split(",")).toMap()[column]
 }
