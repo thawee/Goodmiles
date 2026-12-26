@@ -72,4 +72,14 @@ class EngineLimitTest {
         assertEquals("13.0 V", EngineLimit.Battery.text(13.0))
         assertEquals("4,000 rpm", EngineLimit.Rpm.text(4_000.0))
     }
+
+    @Test
+    fun atfStaysMarkedUnconfirmedWhileRisingOrHigh() {
+        val atf = Reading.Value(101)
+        assertEquals("Unconfirmed", temperatureNote(EngineLimit.Atf, atf, null, rising = false))
+        assertEquals("↑ Rising · Unconfirmed", temperatureNote(EngineLimit.Atf, atf, null, rising = true))
+        assertEquals("High, limit 100 °C · Unconfirmed", temperatureNote(EngineLimit.Atf, atf, 100.0, rising = true))
+        assertEquals("↑ Rising", temperatureNote(EngineLimit.Coolant, atf, null, rising = true))
+        assertEquals(null, temperatureNote(EngineLimit.Atf, Reading.Missing, null, rising = false))
+    }
 }

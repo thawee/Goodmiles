@@ -55,6 +55,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import apincer.android.dashboard.Dashboard
+import apincer.android.dashboard.Threshold
+import apincer.android.dashboard.UNCONFIRMED
+import apincer.android.dashboard.temperatureNote
 import apincer.android.dashboard.EngineLimit
 import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.Gearbox
@@ -69,7 +73,7 @@ import apincer.android.dashboard.Snapshot
 import apincer.android.dashboard.SpeedSource
 import apincer.android.dashboard.SpeedWarning
 import apincer.android.dashboard.Status
-import apincer.android.dashboard.StripCorner
+import apincer.android.dashboard.StripPlace
 import apincer.android.dashboard.UpdateState
 import apincer.android.dashboard.Updates
 import apincer.android.dashboard.altitudeText
@@ -99,14 +103,14 @@ fun App(
     snapshot: Snapshot,
     screen: Screen,
     scenario: Scenario,
-    stripCorner: StripCorner,
+    stripPlace: StripPlace,
     speedWarning: SpeedWarning,
     speedSource: SpeedSource,
     overlayAllowed: Boolean,
     onScreen: (Screen) -> Unit,
     onScenario: (Scenario) -> Unit,
     onParked: () -> Unit,
-    onStripCorner: (StripCorner) -> Unit,
+    onStripPlace: (StripPlace) -> Unit,
     onSpeedWarning: (SpeedWarning) -> Unit,
     onSpeedSource: (SpeedSource) -> Unit,
     onChooseCar: (Long) -> Unit,
@@ -133,7 +137,7 @@ fun App(
                         Screen.Fuel -> Fuel(snapshot)
                         Screen.Maint -> Maintenance(snapshot)
                         Screen.RoadTrip -> RoadTripChecklist()
-                        Screen.Settings -> SettingsScreen(snapshot, stripCorner, speedWarning, speedSource, overlayAllowed, onScreen, onStripCorner, onSpeedWarning, onSpeedSource, onChooseCar, onOverlaySettings)
+                        Screen.Settings -> SettingsScreen(snapshot, stripPlace, speedWarning, speedSource, overlayAllowed, onScreen, onStripPlace, onSpeedWarning, onSpeedSource, onChooseCar, onOverlaySettings)
                         Screen.Connection -> ConnectionScreen()
                     }
                 }
@@ -279,42 +283,52 @@ internal fun Metric(
     if (note != null || noteLine) Text(note ?: " ", style = label(15.sp, FontWeight.Medium, noteColor))
 })
 
+/** Every reading keeps one place whether parked or moving, so the eye learns where to look. */
 @Composable
 private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (Screen) -> Unit, onParked: () -> Unit) {
-    Row(Modifier.fillMaxWidth().weight(if (s.moving) 1.6f else 1.3f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // The note names the source only when it is GPS or a fallback, so the usual vehicle speed carries no note.
-        val from = when {
-            s.speedFrom == SpeedSource.Gps -> "From GPS"
-            s.speedFrom == SpeedSource.Vehicle && speedSource == SpeedSource.Gps -> "From vehicle"
-            else -> null
-        }
-        val m = Modifier.weight(1f).fillMaxHeight()
-        if (s.moving) DriveTemperatures(s, m, size = 140.sp)
-        else Metric("RPM", s.rpm, "rpm", m, size = 180.sp, widest = "4,500", heightShare = 0.6f, valueColor = s.tint(EngineLimit.Rpm))
-        // Speed stays on the right, nearest the driver in a right-hand-drive van.
-        Metric("Speed", s.speedKmh, "km/h", Modifier.weight(if (s.moving) 1.45f else 1f).fillMaxHeight(), size = 240.sp, widest = "188", note = from, noteColor = Palette.Muted,
-            valueColor = if (s.overLimitKmh != null) Palette.Amber else Palette.Text)
-    }
+    val warnings by Dashboard.engineWarnings.collectAsStateWithLifecycle()
+    val speedWarning by Dashboard.speedWarning.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val m = Modifier.weight(1f).fillMaxHeight()
-        if (s.moving) Metric("RPM", s.rpm, "rpm", m, size = 90.sp, widest = "4,500", valueColor = s.tint(EngineLimit.Rpm))
-        else DriveTemperatures(s, m, size = 120.sp)
-        // The adapter's own reading of the battery: with the engine running, a low value is a charging fault the driver can act on.
-        Metric("Battery", s.batteryV, "V", m, decimals = 1, icon = R.drawable.ic_battery, noteLine = !s.moving, valueColor = s.tint(EngineLimit.Battery))
-        // Without a drive session the average comes from the owner's fill-ups. Every demo scenario has its own session.
-        val fillUps = s.economy?.takeIf { s.fuel == null }
-        val average = fillUps?.let { Reading.Value(it.average) } ?: s.avgKmL.takeIf { s.link == Link.Connected } ?: Reading.Missing
-        Metric("Avg economy", average, "km/L", m, decimals = 1, note = fillUps?.let { "From fill-ups" },
-            noteColor = Palette.Muted, noteLine = !s.moving, icon = R.drawable.ic_fuel, absent = NOT_MEASURED)
-        // How hard the engine works on a climb: a long spell near full load comes before temperatures rise.
-        Metric("Engine load", if (s.engineStopped) Reading.NotReported else s.loadPct, "%", m, noteLine = !s.moving, absent = "Engine stopped")
+        Column(Modifier.weight(1.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1.75f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight()
+                DriveTemperature(s, EngineLimit.Coolant, warnings, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, m)
+                if (s.car?.gearbox != Gearbox.Manual) {
+                    DriveTemperature(s, EngineLimit.Atf, warnings, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, m)
+                }
+            }
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight()
+                Metric("RPM", s.rpm, "rpm", m, size = SMALL, widest = "4,500", noteLine = true, valueColor = s.tint(EngineLimit.Rpm))
+                // The adapter's own reading of the battery: with the engine running, a low value is a charging fault the driver can act on.
+                Metric("Battery", s.batteryV, "V", m, decimals = 1, size = SMALL, icon = R.drawable.ic_battery, noteLine = true, valueColor = s.tint(EngineLimit.Battery))
+                // Without a drive session the average comes from the owner's fill-ups. Every demo scenario has its own session.
+                val fillUps = s.economy?.takeIf { s.fuel == null }
+                val average = fillUps?.let { Reading.Value(it.average) } ?: s.avgKmL.takeIf { s.link == Link.Connected } ?: Reading.Missing
+                Metric("Economy", average, "km/L", m, decimals = 1, size = SMALL, note = fillUps?.let { "From fill-ups" },
+                    noteColor = Palette.Muted, noteLine = true, icon = R.drawable.ic_fuel, absent = NOT_MEASURED)
+                // How hard the engine works on a climb: a long spell near full load comes before temperatures rise.
+                Metric("Load", if (s.engineStopped) Reading.NotReported else s.loadPct, "%", m, size = SMALL, noteLine = true, absent = "Engine stopped")
+            }
+        }
+        // Speed stays on the right, nearest the driver in a right-hand-drive van.
+        Card(Modifier.weight(1f).fillMaxHeight()) {
+            Text("Speed", style = label(16.sp))
+            Gauge((s.speedKmh as? Reading.Value)?.value, "km/h", 0f..160f, speedWarning.limit?.toDouble(), s.overLimitKmh != null, Modifier.weight(1f).fillMaxWidth())
+            // The note names the source only when it is GPS or a fallback, so the usual vehicle speed carries no note.
+            Text(when {
+                s.speedFrom == SpeedSource.Gps -> "From GPS"
+                s.speedFrom == SpeedSource.Vehicle && speedSource == SpeedSource.Gps -> "From vehicle"
+                else -> " "
+            }, style = label(15.sp))
+        }
     }
     if (s.moving) {
         Row(
             Modifier.fillMaxWidth().height(64.dp).background(Palette.Card, cardShape).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Available when stopped", style = label(19.sp), modifier = Modifier.weight(1f))
+            Text("Menus unlock when the vehicle stops", style = label(19.sp), modifier = Modifier.weight(1f))
             // Without a speed reading the app cannot see the van stop, so the owner can say so (UI.md).
             if (!s.demo && s.speedKmh !is Reading.Value) {
                 Spacer(Modifier.width(16.dp))
@@ -336,26 +350,27 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
     }
 }
 
+/** Small enough that `2,900 rpm` fits, so all four share one size. */
+private val SMALL = 42.sp
+
 @Composable
-private fun DriveTemperatures(s: Snapshot, modifier: Modifier, size: TextUnit) {
-    DriveTemperature(s, EngineLimit.Coolant, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, modifier, size)
-    if (s.car?.gearbox != Gearbox.Manual) {
-        DriveTemperature(s, EngineLimit.Atf, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, modifier, size)
+private fun DriveTemperature(
+    s: Snapshot, limit: EngineLimit, warnings: Map<EngineLimit, Threshold>, name: String, reading: Reading<Int>, rising: Boolean, icon: Int, modifier: Modifier,
+) {
+    if (reading == Reading.NotReported) return Metric(name, reading, "°C", modifier, icon = icon)
+    val high = limit in s.alerts
+    Card(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Glyph(icon, 22.dp)
+            Text(name, style = label(16.sp))
+        }
+        Gauge((reading as? Reading.Value)?.value, "°C", 40f..130f, warnings[limit]?.limit, high, Modifier.weight(1f).fillMaxWidth())
+        Text(temperatureNote(limit, reading, s.alerts[limit], rising) ?: " ", maxLines = 1,
+            style = label(15.sp, FontWeight.Medium, if (high) Palette.Amber else if (rising) Palette.Text else Palette.Muted))
     }
 }
 
-@Composable
-private fun DriveTemperature(s: Snapshot, limit: EngineLimit, name: String, reading: Reading<Int>, rising: Boolean, icon: Int, modifier: Modifier, size: TextUnit) {
-    val threshold = s.alerts[limit]
-    val note = threshold?.let { "High · limit ${limit.text(it)}" } ?: RISING.takeIf { rising } ?: UNCONFIRMED.takeIf { limit == EngineLimit.Atf && reading is Reading.Value }
-    Metric(name, reading, "°C", modifier, size = size, widest = "188", icon = icon, note = note,
-        noteColor = if (threshold != null) Palette.Amber else if (rising) Palette.Text else Palette.Muted, noteLine = true, valueColor = s.tint(limit))
-}
-
 private const val NOT_MEASURED = "Not measured yet"
-/** Under ATF until a scan tool confirms the byte it is read from. */
-private const val UNCONFIRMED = "Unconfirmed"
-internal const val RISING = "↑ Rising"
 
 @Composable
 private fun RowScope.NavButton(text: String, icon: Int?, chip: Status?, onClick: () -> Unit) = Button(
@@ -494,12 +509,12 @@ private fun Row2(name: String, value: String) = Row(
 @Composable
 private fun ColumnScope.SettingsScreen(
     s: Snapshot,
-    stripCorner: StripCorner,
+    stripPlace: StripPlace,
     speedWarning: SpeedWarning,
     speedSource: SpeedSource,
     overlayAllowed: Boolean,
     onScreen: (Screen) -> Unit,
-    onStripCorner: (StripCorner) -> Unit,
+    onStripPlace: (StripPlace) -> Unit,
     onSpeedWarning: (SpeedWarning) -> Unit,
     onSpeedSource: (SpeedSource) -> Unit,
     onChooseCar: (Long) -> Unit,
@@ -517,24 +532,22 @@ private fun ColumnScope.SettingsScreen(
                 HeaderButton(Screen.Connection.title, Modifier.height(56.dp)) { onScreen(Screen.Connection) }
             }
             Spacer(Modifier.height(24.dp))
+            StripStyleSettings()
+            Spacer(Modifier.height(16.dp))
             Text("Strip position", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
             Spacer(Modifier.height(12.dp))
-            // Laid out like the screen, so each chip sits where its place is.
-            for (row in listOf(
-                listOf(StripCorner.TopLeft, StripCorner.TopCentre, StripCorner.TopRight),
-                listOf(StripCorner.BottomLeft, StripCorner.BottomCentre, StripCorner.BottomRight),
-            )) {
+            for (row in StripPlace.presets.chunked(2)) {
                 Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (corner in row) Choice(corner.label, corner == stripCorner) { onStripCorner(corner) }
+                    for ((name, place) in row) Choice(name, place == stripPlace) { onStripPlace(place) }
                 }
             }
-            Text("Choose the place your map app leaves free.", style = label(16.sp))
+            Text("Drag the dial over the map to put it anywhere, or pick a corner here.", style = label(16.sp))
             Spacer(Modifier.height(16.dp))
             StripReadingSettings(s)
             Spacer(Modifier.height(16.dp))
             Text("Preview", style = label(16.sp))
             Spacer(Modifier.height(6.dp))
-            StripPreviewFrame(s, stripCorner)
+            StripPreviewFrame(s, stripPlace)
             Spacer(Modifier.height(24.dp))
             Text("Speed warning", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
             Spacer(Modifier.height(12.dp))

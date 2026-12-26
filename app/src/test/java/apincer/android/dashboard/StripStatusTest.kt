@@ -10,7 +10,7 @@ class StripStatusTest {
     )
 
     @Test
-    fun parkedIsOkButReportsServiceDue() = assertEquals(Status("1 due soon", Level.Quiet), stripStatus(base))
+    fun serviceStaysOffTheBlock() = assertEquals(null, stripStatus(base))
 
     @Test
     fun hiddenItemsLeaveTheServiceCount() {
@@ -24,13 +24,13 @@ class StripStatusTest {
     @Test
     fun connectingWinsOverEverything() = assertEquals(
         "Connecting",
-        stripStatus(base.copy(link = Link.Connecting, checkEngine = CheckEngine(true, listOf("P0401")))).text,
+        stripStatus(base.copy(link = Link.Connecting, checkEngine = CheckEngine(true, listOf("P0401"))))?.text,
     )
 
     @Test
     fun connectionLostBeatsSensorAndCheckEngine() = assertEquals(
         "Vehicle connection lost",
-        stripStatus(base.copy(link = Link.Lost, checkEngine = CheckEngine(true, emptyList()))).text,
+        stripStatus(base.copy(link = Link.Lost, checkEngine = CheckEngine(true, emptyList())))?.text,
     )
 
     @Test
@@ -42,7 +42,7 @@ class StripStatusTest {
     @Test
     fun connectionLostBeatsOverSpeed() {
         for (from in listOf(null, SpeedSource.Vehicle)) {
-            assertEquals("Vehicle connection lost", stripStatus(base.copy(link = Link.Lost, overLimitKmh = 100, speedFrom = from)).text)
+            assertEquals("Vehicle connection lost", stripStatus(base.copy(link = Link.Lost, overLimitKmh = 100, speedFrom = from))?.text)
         }
     }
 
@@ -61,13 +61,13 @@ class StripStatusTest {
     @Test
     fun lostLinkWithGpsBelowTheLimitStillSaysLost() = assertEquals(
         "Vehicle connection lost",
-        stripStatus(base.copy(link = Link.Lost, speedFrom = SpeedSource.Gps)).text,
+        stripStatus(base.copy(link = Link.Lost, speedFrom = SpeedSource.Gps))?.text,
     )
 
     @Test
     fun overSpeedBeatsAnEngineWarning() = assertEquals(
         "Over 100 km/h",
-        stripStatus(base.copy(overLimitKmh = 100, alerts = mapOf(EngineLimit.Coolant to 105.0))).text,
+        stripStatus(base.copy(overLimitKmh = 100, alerts = mapOf(EngineLimit.Coolant to 105.0)))?.text,
     )
 
     @Test
@@ -77,10 +77,10 @@ class StripStatusTest {
     )
 
     @Test
-    fun rpmWarningNamesTheUnitOnce() = assertEquals("RPM over 4,000", stripStatus(base.copy(alerts = mapOf(EngineLimit.Rpm to 4_000.0))).text)
+    fun rpmWarningNamesTheUnitOnce() = assertEquals("RPM over 4,000", stripStatus(base.copy(alerts = mapOf(EngineLimit.Rpm to 4_000.0)))?.text)
 
     @Test
-    fun batteryWarningSaysUnder() = assertEquals("Battery under 13.0 V", stripStatus(base.copy(alerts = mapOf(EngineLimit.Battery to 13.0))).text)
+    fun batteryWarningSaysUnder() = assertEquals("Battery under 13.0 V", stripStatus(base.copy(alerts = mapOf(EngineLimit.Battery to 13.0)))?.text)
 
     @Test
     fun checkEngineBeatsService() = assertEquals(
@@ -89,27 +89,27 @@ class StripStatusTest {
     )
 
     @Test
-    fun storedCodesWithLampOffStayOk() = assertEquals(
-        "OK",
-        stripStatus(base.copy(checkEngine = CheckEngine(false, listOf("P0401")), service = emptyList())).text,
+    fun storedCodesWithLampOffStayQuiet() = assertEquals(
+        null,
+        stripStatus(base.copy(checkEngine = CheckEngine(false, listOf("P0401")))),
     )
 
     @Test
     fun overdueOutranksDueSoon() {
         val items = base.service + ServiceItem("Air filter", ServiceState.Overdue, "", "")
-        assertEquals("1 overdue", stripStatus(base.copy(service = items)).text)
+        assertEquals("1 overdue", serviceStatus(base.copy(service = items))?.text)
     }
 
     @Test
     fun needsSetupIsNotCountedAsDue() = assertEquals(
-        Status("OK", Level.Quiet),
-        stripStatus(base.copy(service = base.service.filter { it.state != ServiceState.DueSoon })),
+        null,
+        serviceStatus(base.copy(service = base.service.filter { it.state != ServiceState.DueSoon })),
     )
 
     @Test
     fun overdueAsksForAttentionButIsNotAFault() {
         val items = base.service + ServiceItem("Air filter", ServiceState.Overdue, "", "")
-        assertEquals(Level.Notice, stripStatus(base.copy(service = items)).level)
+        assertEquals(Level.Notice, serviceStatus(base.copy(service = items))?.level)
     }
 
     @Test

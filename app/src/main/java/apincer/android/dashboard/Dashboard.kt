@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.view.Gravity
 import apincer.android.dashboard.obd.VehicleState
 import apincer.android.dashboard.obd.snapshot
 import kotlinx.coroutines.channels.Channel
@@ -54,53 +53,12 @@ sealed interface Source {
     }
 }
 
-/** The screen corner the strip sits in, so it can stay clear of the map app's controls. */
-enum class StripCorner(val label: String, val gravity: Int) {
-    TopRight("Top right", Gravity.TOP or Gravity.RIGHT),
-    TopLeft("Top left", Gravity.TOP or Gravity.LEFT),
-    BottomRight("Bottom right", Gravity.BOTTOM or Gravity.RIGHT),
-    BottomLeft("Bottom left", Gravity.BOTTOM or Gravity.LEFT),
-    TopCentre("Top centre", Gravity.TOP or Gravity.CENTER_HORIZONTAL),
-    BottomCentre("Bottom centre", Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL);
-
-    companion object {
-        /** Reads the saved name back. A missing or unknown name reads as top right, the default. */
-        fun parse(saved: String?): StripCorner = entries.firstOrNull { it.name == saved } ?: TopRight
-
-        /** What the `strip` launch extra takes, such as `top-left`. The older `top` and `bottom` keep the right side. */
-        fun extra(value: String): StripCorner? = when (value) {
-            "top", "top-right" -> TopRight
-            "top-left" -> TopLeft
-            "bottom", "bottom-right" -> BottomRight
-            "bottom-left" -> BottomLeft
-            "top-centre" -> TopCentre
-            "bottom-centre" -> BottomCentre
-            else -> null
-        }
-    }
-}
-
-/** A reading the owner can show on the strip alongside status and active temperature warnings. */
-enum class StripReading(val label: String) {
-    Coolant("Coolant"), Atf("ATF"), Economy("Economy"), Speed("Speed");
-
-    companion object {
-        val defaults = setOf(Coolant, Atf, Speed)
-
-        fun parse(saved: Set<String>?): Set<StripReading> = saved?.let(::named) ?: defaults
-
-        /** What the `readings` launch extra takes, such as `Coolant,Speed`; `none` hides routine readings. */
-        fun extra(value: String): Set<StripReading> = named(value.split(','))
-
-        private fun named(names: Collection<String>) = entries.filter { it.name in names }.toSet()
-    }
-}
-
 /** Process-wide state. [DashboardService] owns the vehicle link and the tick; the screens read and send actions. */
 object Dashboard {
     val source = MutableStateFlow<Source>(Source.Demo)
     val scenario = MutableStateFlow(Scenario.Parked)
-    val stripCorner = MutableStateFlow(StripCorner.TopRight)
+    val stripPlace = MutableStateFlow(StripPlace.TopRight)
+    val stripStyle = MutableStateFlow(StripStyle.Wing)
     val stripReadings = MutableStateFlow(StripReading.defaults)
     /** The strip steps aside while the full app is in front, since Drive shows the same readings. */
     val appInFront = MutableStateFlow(false)
@@ -183,7 +141,8 @@ object Dashboard {
         DriveRecording.load(context)
         Updates.load(context)
         recordGearbox.value = p.getBoolean(RECORD_GEARBOX, false)
-        stripCorner.value = StripCorner.parse(p.getString(STRIP_CORNER, null))
+        stripPlace.value = StripPlace.parse(p.getString(STRIP_PLACE, null))
+        stripStyle.value = StripStyle.parse(p.getString(STRIP_STYLE, null))
         stripReadings.value = StripReading.parse(p.getStringSet(STRIP_READINGS, null))
         speedWarning.value = SpeedWarning(p.getBoolean(SPEED_ON, false), p.getInt(SPEED_KMH, 100))
         engineWarnings.value = EngineLimit.entries.associateWith {
@@ -205,7 +164,9 @@ object Dashboard {
         prefs(context).edit().putLong(CAR_ID, id).apply()
     }
 
-    fun saveStripCorner(context: Context, corner: StripCorner) = prefs(context).edit().putString(STRIP_CORNER, corner.name).apply()
+    fun saveStripPlace(context: Context, place: StripPlace) = prefs(context).edit().putString(STRIP_PLACE, place.saved()).apply()
+
+    fun saveStripStyle(context: Context, style: StripStyle) = prefs(context).edit().putString(STRIP_STYLE, style.name).apply()
 
     fun saveStripReadings(context: Context, readings: Set<StripReading>) =
         prefs(context).edit().putStringSet(STRIP_READINGS, readings.map { it.name }.toSet()).apply()
@@ -231,7 +192,9 @@ object Dashboard {
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("dashboard", Context.MODE_PRIVATE)
-    private const val STRIP_CORNER = "strip_corner"
+    /** Named when only corners could be chosen; kept so the owner's choice survives the upgrade. */
+    private const val STRIP_PLACE = "strip_corner"
+    private const val STRIP_STYLE = "strip_style"
     private const val STRIP_READINGS = "strip_readings"
     private const val SPEED_ON = "speed_warning_on"
     private const val SPEED_KMH = "speed_warning_kmh"

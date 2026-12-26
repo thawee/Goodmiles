@@ -227,16 +227,28 @@ data class MotionGuard(
     }
 }
 
+/** Under ATF until a scan tool confirms the byte it is read from. */
+const val UNCONFIRMED = "Unconfirmed"
+
+/** The line under a temperature. ATF says it is unconfirmed in every state, most of all while it is rising or high. */
+fun temperatureNote(limit: EngineLimit, reading: Reading<Int>, passed: Double?, rising: Boolean): String? = listOfNotNull(
+    passed?.let { "High, limit ${limit.text(it)}" } ?: "↑ Rising".takeIf { rising },
+    UNCONFIRMED.takeIf { limit == EngineLimit.Atf && reading is Reading.Value },
+).joinToString(" · ").ifEmpty { null }
+
 data class Status(val text: String, val level: Level)
 
-/** An offline strip still shows the vehicle link state when GPS speed triggers a warning. */
-fun stripStatus(s: Snapshot): Status {
+/**
+ * The words shown beside the block, or null while nothing needs attention. Service reminders stay in the dashboard. An
+ * offline block still shows the vehicle link state when GPS speed triggers a warning.
+ */
+fun stripStatus(s: Snapshot): Status? {
     val fault = faultStatus(s)
     val connection = connectionStatus(s.link)
     if (connection != null && fault != null && fault != connection) {
         return Status("${connection.text} · ${fault.text}", Level.Fault)
     }
-    return fault ?: serviceStatus(s) ?: Status("OK", Level.Quiet)
+    return fault
 }
 
 private fun connectionStatus(link: Link): Status? = when (link) {

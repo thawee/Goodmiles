@@ -81,9 +81,11 @@ Use the `Demo` button in the header, or open a scenario and screen directly:
 adb shell am start -n apincer.android.dashboard/.MainActivity --es scenario CheckEngine --es screen Engine
 ```
 
-The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `ConnectionLost`, `CheckEngine`, `AtfNotReported` and `FuelDataMissing`. The screens are `Drive`, `Engine`, `Fuel`, `Maint` and `Settings`. Add `--es strip top-right`, `top-left`, `bottom-right` or `bottom-left` to move the strip to that corner. The older `top` and `bottom` still work and mean the right-hand corner. Add `--es limit 100` to turn the speed warning on at 100 km/h, or `--es limit off` to turn it off. `OverSpeed` drives at 108 km/h, so with a 100 km/h limit the warning shows after 3 seconds.
+The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `ConnectionLost`, `CheckEngine`, `AtfNotReported` and `FuelDataMissing`. The screens are `Drive`, `Engine`, `Fuel`, `Maint` and `Settings`. Add `--es strip top-right`, `top-left`, `bottom-right` or `bottom-left` to move the dial to that corner, and `--es style wing` or `circle` to choose how it is drawn. The older `top` and `bottom` still work and mean the right-hand corner. Add `--es limit 100` to turn the speed warning on at 100 km/h, or `--es limit off` to turn it off. `OverSpeed` drives at 108 km/h, so with a 100 km/h limit the warning shows after 3 seconds.
 
 `Driving` locks every screen except Drive, as on the road. The `Demo` button stays usable so you can switch back.
+
+`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, and four corners to jump to.
 
 The strip hides while the dashboard app is in front, because Drive shows the same readings. It returns when you press `Strip mode` or switch apps.
 
@@ -127,6 +129,6 @@ Android 11 and later restrict location for a service that starts at boot. On And
 
 1. Copy `app-debug.apk` to a USB stick and open it with the head unit's file manager. Allow installs from that file manager when Android asks.
 2. Open `Goodmiles` once. Tap `Open setting` and turn on "Display over other apps".
-3. Start Google Maps navigation. Open the dashboard from the strip and press `Strip mode` to go back to the map. Check whether the strip covers map controls. If it does, open `Settings`, then `Strip position`, and try the other corners.
+3. Start Google Maps navigation. Open the dashboard from the strip and press `Strip mode` to go back to the map. Check whether the strip covers map controls. If it does, drag the dial somewhere clear.
 4. Open `Settings` and photograph the "About this head unit" panel. Its screen size and density readings set the final layout.
 5. Turn the ignition off and on. The strip should come back by itself after the unit starts, without opening the app.

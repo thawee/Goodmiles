@@ -17,7 +17,6 @@ object Palette {
     val AmberChip = Color(0xFF2B2414)
     val Primary = Color(0xFF2A5DB0)
     val Outline = Color(0xFF7C8896)
-    val StripBackground = Color(0xF00A0E13)
 }
 
 fun numeric(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text) =

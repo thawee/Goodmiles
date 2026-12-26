@@ -8,7 +8,7 @@ Target: Hyundai H-1, 2012, 2.5 diesel, automatic; 9-inch Android 10 head unit. T
 2. In Settings > Vehicle, check the name, Diesel and Automatic. Use “Use 2012 H-1 diesel automatic” to apply those fields to the current profile without replacing its history. Fresh installs already use this profile.
 3. In Settings > Maintenance backup, export to a USB stick. Without a file picker on the head unit, Export saves to the Download folder; copy it to the USB stick with the file manager. Import needs the file picker. Keep a second copy elsewhere. Restore replaces all maintenance data only after validation and confirmation; it does not restore adapter pairing or overlay permission.
 4. Confirm the odometer and actual service dates/mileage. Intervals are editable suggestions, not a verified schedule for this particular van. Check the owner's manual or workshop before relying on a due reminder.
-5. Allow Display over other apps, check the strip over Maps, and choose a corner that leaves the navigation controls (turn banner, Start/OK/Cancel) visible. Turn off ignition and start again to check that the strip returns on this head unit.
+5. Allow Display over other apps, check the strip over Maps, and drag the dial to a place that leaves the navigation controls (turn banner, Start/OK/Cancel) visible. Turn off ignition and start again to check that the strip returns on this head unit.
 6. Use Demo to explore screens. Demo numbers are simulated and do not establish vehicle compatibility.
 
 ## When the OBD2TH BT-015 arrives

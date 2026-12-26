@@ -25,21 +25,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val snapshot by Dashboard.snapshot.collectAsStateWithLifecycle(Dashboard.currentSnapshot())
             val scenario by Dashboard.scenario.collectAsStateWithLifecycle()
-            val stripCorner by Dashboard.stripCorner.collectAsStateWithLifecycle()
+            val stripPlace by Dashboard.stripPlace.collectAsStateWithLifecycle()
             val speedWarning by Dashboard.speedWarning.collectAsStateWithLifecycle()
             val speedSource by Dashboard.speedSource.collectAsStateWithLifecycle()
             App(
                 snapshot = snapshot,
                 screen = screen,
                 scenario = scenario,
-                stripCorner = stripCorner,
+                stripPlace = stripPlace,
                 speedWarning = speedWarning,
                 speedSource = speedSource,
                 overlayAllowed = overlayAllowed,
                 onScreen = { screen = it },
                 onScenario = { Dashboard.scenario.value = it },
                 onParked = Dashboard::confirmParked,
-                onStripCorner = { Dashboard.stripCorner.value = it },
+                onStripPlace = { Dashboard.stripPlace.value = it },
                 onSpeedWarning = { Dashboard.speedWarning.value = it },
                 onSpeedSource = { Dashboard.speedSource.value = it },
                 onChooseCar = { Dashboard.chooseCar(this, it) },
@@ -82,7 +82,8 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("scenario")?.let { name -> Scenario.entries.firstOrNull { it.name == name }?.let { Dashboard.scenario.value = it } }
         intent.getStringExtra("screen")?.let { name -> Screen.entries.firstOrNull { it.name == name }?.let { screen = it } }
         intent.getStringExtra("obd")?.let { Dashboard.setSource(this, Source.parse(it) ?: Source.Demo) }
-        intent.getStringExtra("strip")?.let(StripCorner::extra)?.let { Dashboard.stripCorner.value = it }
+        intent.getStringExtra("strip")?.let(StripPlace::extra)?.let { Dashboard.stripPlace.value = it }
+        intent.getStringExtra("style")?.let(StripStyle::extra)?.let { Dashboard.stripStyle.value = it }
         intent.getStringExtra("readings")?.let { Dashboard.stripReadings.value = StripReading.extra(it) }
         // `Coolant:95,Rpm:2500` turns those engine warnings on at those limits.
         intent.getStringExtra("warn")?.let { v ->

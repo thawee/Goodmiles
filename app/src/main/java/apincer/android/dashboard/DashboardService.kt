@@ -1,5 +1,9 @@
 package apincer.android.dashboard
 
+import apincer.android.dashboard.ui.stripBlockSize
+import apincer.android.dashboard.ui.DragFrame
+import android.view.Gravity
+import android.graphics.Rect
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -74,11 +78,12 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         Dashboard.load(this)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         lifecycleScope.launch {
-            Dashboard.stripCorner.collect { corner ->
-                Dashboard.saveStripCorner(this@DashboardService, corner)
-                strip?.let { windowManager.updateViewLayout(it, layoutParams(corner)) }
+            Dashboard.stripPlace.collect { place ->
+                Dashboard.saveStripPlace(this@DashboardService, place)
+                strip?.let { windowManager.updateViewLayout(it, layoutParams(place)) }
             }
         }
+        lifecycleScope.launch { Dashboard.stripStyle.collect { Dashboard.saveStripStyle(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.stripReadings.collect { Dashboard.saveStripReadings(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.speedWarning.collect { Dashboard.saveSpeedWarning(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.engineWarnings.collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
@@ -206,38 +211,55 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     private fun addStrip() {
-        // A WRAP_CONTENT window is first measured at the preferred dialog width, 580 dp on a large screen, and Compose
-        // would shrink the block to that rather than ask for more. The frame offers the block the full screen width.
-        val frame = object : FrameLayout(this) {
+        // A WRAP_CONTENT window is first measured at the preferred dialog width, 580 dp on a large screen. The frame
+        // offers the block the full screen width.
+        val frame = object : DragFrame(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(
                 MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, MeasureSpec.AT_MOST), heightMeasureSpec)
+
+            override fun onDrag(byX: Float, byY: Float, dropped: Boolean) {
+                val density = resources.displayMetrics.density
+                val place = Dashboard.stripPlace.value.moved(byX / density, byY / density)
+                alpha = if (dropped) 1f else DRAG_ALPHA
+                if (!dropped) return windowManager.updateViewLayout(this, layoutParams(place))
+                val screen = Rect().also(::getWindowVisibleDisplayFrame)
+                val block = stripBlockSize(Dashboard.stripStyle.value, stripDials(Dashboard.currentSnapshot(), Dashboard.stripReadings.value,
+                    Dashboard.engineWarnings.value).size, resources.configuration.fontScale)
+                val settled = place.settled(block.width, block.height, (screen.width() / density).toInt(), (screen.height() / density).toInt())
+                // Set directly too, because a drop that settles back where it started changes no state.
+                windowManager.updateViewLayout(this, layoutParams(settled))
+                Dashboard.stripPlace.value = settled
+            }
         }
         frame.setViewTreeLifecycleOwner(this)
         frame.setViewTreeSavedStateRegistryOwner(this)
         val view = ComposeView(this).apply {
             setContent {
                 val snapshot by Dashboard.snapshot.collectAsStateWithLifecycle(Dashboard.currentSnapshot(), minActiveState = Lifecycle.State.STARTED)
-                val corner by Dashboard.stripCorner.collectAsStateWithLifecycle()
-                val readings by Dashboard.stripReadings.collectAsStateWithLifecycle()
-                Strip(snapshot, corner, readings) {
+                val place by Dashboard.stripPlace.collectAsStateWithLifecycle()
+                Strip(snapshot, place) {
                     startActivity(Intent(this@DashboardService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 }
             }
         }
-        frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         frame.visibility = if (Dashboard.appInFront.value || Dashboard.externalScreenOpen.value) View.GONE else View.VISIBLE
-        windowManager.addView(frame, layoutParams(Dashboard.stripCorner.value))
+        windowManager.addView(frame, layoutParams(Dashboard.stripPlace.value))
         strip = frame
     }
 
     /** The window covers only the block, so map controls beside it stay tappable. */
-    private fun layoutParams(corner: StripCorner) = WindowManager.LayoutParams(
+    private fun layoutParams(place: StripPlace) = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
-        (STRIP_HEIGHT_DP * resources.displayMetrics.density).toInt(),
+        WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT,
-    ).apply { gravity = corner.gravity }
+    ).apply {
+        gravity = (if (place.right) Gravity.RIGHT else Gravity.LEFT) or (if (place.bottom) Gravity.BOTTOM else Gravity.TOP)
+        x = (place.dx * resources.displayMetrics.density).toInt()
+        y = (place.dy * resources.displayMetrics.density).toInt()
+    }
 
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
@@ -253,7 +275,8 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         private const val CHANNEL = "dashboard"
         private const val GPS = "Gps"
         private const val NOTIFICATION_ID = 1
-        private const val STRIP_HEIGHT_DP = 56
+        /** Shows that the block has been picked up. */
+        private const val DRAG_ALPHA = 0.8f
         /** Speed arrives about four times a second, so the snapshot is rebuilt as often. */
         private const val TICK_MS = 250L
 
