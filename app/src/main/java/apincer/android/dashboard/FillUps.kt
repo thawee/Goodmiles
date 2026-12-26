@@ -37,10 +37,13 @@ fun fuelEconomy(fillUps: List<FillUpRow>): FuelEconomy? {
 }
 
 /** Litres typed with up to two decimals, as centilitres, so 45.67 is exactly 4567. Null unless above 0 and at most 150 L. */
-fun parseLitres(text: String): Int? {
+fun parseLitres(text: String): Int? = hundredths(text)?.takeIf { it <= MAX_CENTILITRES }
+
+/** A figure with up to two decimals, times 100, or null unless it is above 0. */
+internal fun hundredths(text: String): Int? {
     val match = Regex("([0-9]{1,3})(?:[.,]([0-9]{0,2}))?").matchEntire(text.trim()) ?: return null
     val (whole, fraction) = match.destructured
-    return (whole.toInt() * 100 + fraction.padEnd(2, '0').toInt()).takeIf { it in 1..MAX_CENTILITRES }
+    return (whole.toInt() * 100 + fraction.padEnd(2, '0').toInt()).takeIf { it > 0 }
 }
 
 const val MAX_CENTILITRES = 15_000

@@ -87,6 +87,14 @@ The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `C
 
 `Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, and four corners to jump to.
 
+Settings, Screen colours has `Automatic`, `Day` and `Night`. Automatic is light from sunrise to sunset, worked out from the GPS place, or from Bangkok when there is no GPS. It stays on night colours when the clock is known to be wrong. On the emulator, set a place first with `adb emu geo fix 100.5 13.75`, because its default is in California. For screen checks, pass `--es theme Automatic`, `Day` or `Night`.
+
+`Trip & fuel` shows the trip's distance, driving time and average speed, added up from the speed the app shows. Drive shows the same line while moving. Stops do not count in the average. The trip carries on after the ignition is turned off, and a new one starts after 4 hours without driving or with `Reset trip`. Demo drives are not counted.
+
+`Add fill-up` is on Drive while parked, and in `Trip & fuel`. The odometer is suggested from the last entry plus the distance driven with the app since, so check it against the van's dashboard. Key in the baht paid: the litres are worked out from the last price per litre, and can be replaced by the receipt's. An unfinished form comes back after the ignition is switched off, while the app keeps running. `Edit` corrects a saved fill-up, and the van's mileage with it when that was the same reading.
+
+In Maintenance, a bar shows how much of each service interval is used. `Done` saves the service at today's date and the last entered mileage, after asking.
+
 The strip hides while the dashboard app is in front, because Drive shows the same readings. It returns when you press `Strip mode` or switch apps.
 
 ## OBD simulator

@@ -59,6 +59,24 @@ class ServiceTest {
     }
 
     @Test
+    fun showsHowMuchOfTheIntervalIsUsed() {
+        val r = listOf(service(1, today, 180_000))
+        assertEquals(0.6f, state(Schedule(everyKm = 10_000), r, 186_000).used!!, 0.001f)
+        assertEquals(1f, state(Schedule(everyKm = 10_000), r, 195_000).used!!, 0f)
+        assertNull(state(Schedule(everyKm = 10_000), r, null).used)
+        assertNull(state(Schedule(), r, 186_000).used)
+    }
+
+    /** Both are OK, so the row plans for the date, which is further through its interval. */
+    @Test
+    fun theNearerOfTwoOkLimitsIsShown() {
+        val item = state(Schedule(everyKm = 10_000, everyMonths = 6), listOf(service(1, today.minusMonths(4), 185_000)), 186_000)
+        assertEquals(ServiceState.Ok, item.state)
+        assertTrue(item.detail, item.detail.endsWith("days") || item.detail.endsWith("months"))
+        assertEquals(0.66f, item.used!!, 0.02f)
+    }
+
+    @Test
     fun untrustedDateLeavesMileageWorking() {
         val r = listOf(service(1, today, 176_000))
         assertNull(trustedToday(LocalDate.of(2000, 1, 1), today))

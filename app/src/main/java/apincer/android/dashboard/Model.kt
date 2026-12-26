@@ -34,7 +34,8 @@ enum class ServiceState(val label: String, val level: Level) {
     Ok("OK", Level.Quiet),
 }
 
-data class ServiceItem(val name: String, val state: ServiceState, val detail: String, val schedule: String, val id: Long = 0)
+/** [used] is the share of the interval gone, from 0 to 1, or null while the item cannot be worked out. */
+data class ServiceItem(val name: String, val state: ServiceState, val detail: String, val schedule: String, val id: Long = 0, val used: Float? = null)
 
 data class FuelSession(
     val startedAt: String,

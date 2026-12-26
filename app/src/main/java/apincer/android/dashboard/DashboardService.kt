@@ -42,12 +42,14 @@ import apincer.android.dashboard.obd.TcpTransport
 import apincer.android.dashboard.obd.Transport
 import apincer.android.dashboard.obd.bluetoothTransport
 import apincer.android.dashboard.obd.summary
+import apincer.android.dashboard.ui.Palette
 import apincer.android.dashboard.ui.Strip
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -66,6 +68,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         override fun onLocationChanged(fix: Location) {
             // Read back over adb like the Obd tag. A fix without a speed leaves the last one to go stale.
             Log.i(GPS, if (fix.hasSpeed()) "speed=%.1f km/h".format(Locale.US, fix.speed * 3.6) else "no speed")
+            Dashboard.place.value = Place(fix.latitude, fix.longitude)
             if (fix.hasSpeed()) Dashboard.gps.value = GpsFix(fix.speed * 3.6, SystemClock.elapsedRealtime())
         }
         override fun onProviderEnabled(provider: String) = Unit
@@ -89,6 +92,22 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         lifecycleScope.launch { Dashboard.engineWarnings.collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.chime.collect { Dashboard.saveChime(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.speedSource.collect { Dashboard.saveSpeedSource(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.themeMode.collect { Dashboard.saveThemeMode(this@DashboardService, it); Dashboard.refreshDay() } }
+        lifecycleScope.launch { Dashboard.day.collect { Palette.day = it } }
+        lifecycleScope.launch { while (true) { delay(DAY_CHECK_MS); Dashboard.refreshDay() } }
+        // The head unit loses power with the ignition, so the trip is saved as it goes.
+        lifecycleScope.launch {
+            var saved = Dashboard.trip.value
+            var savedTracked = Dashboard.tracked.value
+            while (true) {
+                delay(TRIP_SAVE_MS)
+                val trip = Dashboard.trip.value
+                if (trip != saved) Dashboard.saveTrip(this@DashboardService, trip)
+                if (Dashboard.tracked.value != savedTracked) Dashboard.saveTracked(this@DashboardService, Dashboard.tracked.value)
+                savedTracked = Dashboard.tracked.value
+                saved = trip
+            }
+        }
         // Location is asked for only when the owner picks GPS, so it can be allowed long after the service started. Android
         // 11 and later refuse location to a service started at boot, so opening the app tries again.
         lifecycleScope.launch { combine(Dashboard.locationAllowed, Dashboard.appInFront) { allowed, _ -> allowed }.collect { if (it) watchGps() } }
@@ -96,12 +115,19 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         // the speed while the map is in front.
         lifecycleScope.launch {
             var watch = LimitWatch()
+            var last = SystemClock.elapsedRealtime()
             var engine = EngineLimit.entries.associateWith { LimitWatch() }
             var coolant = RiseWatch()
             var atf = RiseWatch()
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 val readings = Dashboard.read(now)
+                val step = now - last
+                last = now
+                if (!readings.demo) {
+                    Dashboard.trip.update { it.next(readings.speedKmh, step, System.currentTimeMillis()) }
+                    Dashboard.tracked.update { it.next(ServiceLog.view.value.odometer?.id, readings.speedKmh, step) }
+                }
                 val setting = Dashboard.speedWarning.value
                 val next = watch.next((readings.speedKmh as? Reading.Value)?.value?.toDouble(), setting.limit?.toDouble(), SPEED_RULE, now)
                 val limits = Dashboard.engineWarnings.value
@@ -279,6 +305,8 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         private const val DRAG_ALPHA = 0.8f
         /** Speed arrives about four times a second, so the snapshot is rebuilt as often. */
         private const val TICK_MS = 250L
+        private const val DAY_CHECK_MS = 30_000L
+        private const val TRIP_SAVE_MS = 10_000L
 
         fun start(context: Context) = context.startForegroundService(Intent(context, DashboardService::class.java))
     }

@@ -1,22 +1,44 @@
 package apincer.android.dashboard.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
-/** Palette from the mockup; contrast pairs were checked there (muted text 7.7:1, amber chip 7.7:1, primary 6.38:1). */
+private class Colors(
+    val background: Color, val card: Color, val cardRaised: Color, val text: Color, val muted: Color,
+    val amber: Color, val amberChip: Color, val primary: Color, val outline: Color, val track: Color,
+)
+
+private val Night = Colors(
+    background = Color(0xFF0A0E13), card = Color(0xFF121821), cardRaised = Color(0xFF19212C), text = Color(0xFFEEF2F6), muted = Color(0xFFA9B6C4),
+    amber = Color(0xFFF2A93B), amberChip = Color(0xFF2B2414), primary = Color(0xFF2A5DB0), outline = Color(0xFF7C8896), track = Color(0xFF2A333E),
+)
+
+/** Amber is darker by day, because the night amber cannot be read on white. */
+private val Day = Colors(
+    background = Color(0xFFE6EAEF), card = Color(0xFFFFFFFF), cardRaised = Color(0xFFD3DBE4), text = Color(0xFF10161D), muted = Color(0xFF414E5C),
+    amber = Color(0xFF9A4300), amberChip = Color(0xFFFFE8C7), primary = Color(0xFF2A5DB0), outline = Color(0xFF66727F), track = Color(0xFFCBD3DC),
+)
+
+/** The colours in use. A change of [day] redraws every screen and the dial over the map. */
 object Palette {
-    val Background = Color(0xFF0A0E13)
-    val Card = Color(0xFF121821)
-    val CardRaised = Color(0xFF19212C)
-    val Text = Color(0xFFEEF2F6)
-    val Muted = Color(0xFFA9B6C4)
-    val Amber = Color(0xFFF2A93B)
-    val AmberChip = Color(0xFF2B2414)
-    val Primary = Color(0xFF2A5DB0)
-    val Outline = Color(0xFF7C8896)
+    var day by mutableStateOf(false)
+    private val now get() = if (day) Day else Night
+    val Background get() = now.background
+    val Card get() = now.card
+    val CardRaised get() = now.cardRaised
+    val Text get() = now.text
+    val Muted get() = now.muted
+    val Amber get() = now.amber
+    val AmberChip get() = now.amberChip
+    val Primary get() = now.primary
+    val Outline get() = now.outline
+    val Track get() = now.track
 }
 
 fun numeric(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text) =

@@ -45,41 +45,50 @@ fun trustedToday(now: LocalDate, lastSaved: LocalDate?): LocalDate? = now.takeIf
  * asks for it instead of claiming OK.
  */
 fun assess(id: Long, name: String, schedule: Schedule, records: List<ServiceRecord>, odometerKm: Int?, today: LocalDate?): ServiceItem {
-    fun item(state: ServiceState, detail: String, basisText: String = "") =
-        ServiceItem(name, state, detail, listOf(schedule.text(), basisText).filter { it.isNotEmpty() }.joinToString(". "), id)
+    fun item(state: ServiceState, detail: String, basisText: String = "", used: Float? = null) =
+        ServiceItem(name, state, detail, listOf(schedule.text(), basisText).filter { it.isNotEmpty() }.joinToString(". "), id, used)
     if (!schedule.isSet) return item(ServiceState.NeedsSetup, "Set how often")
     val basis = basisOf(records) ?: return item(ServiceState.NeedsSetup, "Enter the last service date and mileage")
     val basisText = basis.text()
 
-    val known = mutableListOf<Pair<ServiceState, String>>()
+    val known = mutableListOf<Step>()
     val missing = mutableListOf<String>()
     schedule.everyKm?.let { every ->
         when {
             basis.km == null -> missing += "Enter the mileage at the last service"
             odometerKm == null -> missing += "Mileage needed"
-            else -> known += step(basis.km + every - odometerKm, schedule.soonKm, ::km)
+            else -> known += step(basis.km + every - odometerKm, every, schedule.soonKm, ::km)
         }
     }
     schedule.everyMonths?.let { every ->
         when {
             basis.date == null -> missing += "Enter the date of the last service"
             today == null -> missing += "Date needed"
-            else -> known += step(ChronoUnit.DAYS.between(today, basis.date.plusMonths(every.toLong())).toInt(), schedule.soonDays, ::days)
+            else -> {
+                val due = basis.date.plusMonths(every.toLong())
+                known += step(ChronoUnit.DAYS.between(today, due).toInt(), ChronoUnit.DAYS.between(basis.date, due).toInt(), schedule.soonDays, ::days)
+            }
         }
     }
-    val worst = known.minByOrNull { it.first.ordinal }
+    // Between two in the same state, the one further through its interval is the one to plan for.
+    val worst = known.minWithOrNull(compareBy<Step> { it.state }.thenByDescending { it.used })
     return when {
-        worst != null && (worst.first == ServiceState.Overdue || worst.first == ServiceState.Due) -> item(worst.first, worst.second, basisText)
+        worst != null && (worst.state == ServiceState.Overdue || worst.state == ServiceState.Due) -> item(worst.state, worst.detail, basisText, worst.used)
         missing.isNotEmpty() -> item(ServiceState.NeedsSetup, missing.first(), basisText)
-        else -> item(worst!!.first, worst.second, basisText)
+        else -> item(worst!!.state, worst.detail, basisText, worst.used)
     }
 }
 
-private fun step(remaining: Int, soon: Int, amount: (Int) -> String): Pair<ServiceState, String> = when {
-    remaining < 0 -> ServiceState.Overdue to "Overdue by ${amount(-remaining)}"
-    remaining == 0 -> ServiceState.Due to "Due now"
-    remaining <= soon -> ServiceState.DueSoon to "Due in ${amount(remaining)}"
-    else -> ServiceState.Ok to "Due in ${amount(remaining)}"
+private class Step(val state: ServiceState, val detail: String, val used: Float)
+
+private fun step(remaining: Int, every: Int, soon: Int, amount: (Int) -> String): Step {
+    val (state, detail) = when {
+        remaining < 0 -> ServiceState.Overdue to "Overdue by ${amount(-remaining)}"
+        remaining == 0 -> ServiceState.Due to "Due now"
+        remaining <= soon -> ServiceState.DueSoon to "Due in ${amount(remaining)}"
+        else -> ServiceState.Ok to "Due in ${amount(remaining)}"
+    }
+    return Step(state, detail, (1 - remaining.toFloat() / every).coerceIn(0f, 1f))
 }
 
 private fun days(n: Int) = when {

@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import apincer.android.dashboard.FillUpForm
 import apincer.android.dashboard.FillUpRow
 import apincer.android.dashboard.ItemDetail
 import apincer.android.dashboard.Level
@@ -127,6 +131,8 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
             Text(s.odometerKm?.let(::km) ?: "Not entered", style = numeric(28.sp), maxLines = 1, softWrap = false)
         }
     }
+    var finishing by remember { mutableStateOf<ServiceItem?>(null) }
+    finishing?.let { item -> DoneDialog(item, log, close = { finishing = null }) }
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in s.service) {
             Row(
@@ -139,9 +145,12 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
                 Column(Modifier.weight(1f)) {
                     Text(item.name, style = label(19.sp, FontWeight.SemiBold, Palette.Text))
                     Text(item.schedule, style = label(15.sp))
+                    item.used?.let { UsedBar(it, if (item.state.level == Level.Quiet) Palette.Muted else Palette.Amber) }
                 }
                 Text(item.detail, style = label(16.sp, FontWeight.Medium, Palette.Text))
                 StatusText(Status(item.state.label, item.state.level), 15.sp)
+                // Without a trusted date a one-tap record would save a wrong day; the full form still takes one.
+                if (item.used != null && log.today != null) HeaderButton("Done", Modifier.height(48.dp).semantics { contentDescription = "Mark ${item.name} done" }) { finishing = item }
             }
         }
         val hiddenCount = log.items.size - log.shown.size
@@ -155,6 +164,40 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
         PrimaryButton("Set starting point", start, enabled = log.shown.any { it.records.isEmpty() })
         Text("Tap an item to set its schedule or record a service.", style = label(15.sp))
     }
+}
+
+/** How much of the service interval is gone. The words beside it carry the same meaning. */
+@Composable
+private fun UsedBar(used: Float, color: Color) = Box(Modifier.padding(top = 8.dp, bottom = 4.dp).fillMaxWidth().height(6.dp).background(Palette.Track, RoundedCornerShape(3.dp))) {
+    Box(Modifier.fillMaxWidth(used).height(6.dp).background(color, RoundedCornerShape(3.dp)))
+}
+
+/** Saves a service at today's date and the entered odometer, after showing both. */
+@Composable
+private fun DoneDialog(item: ServiceItem, log: ServiceView, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val today = log.today ?: return
+    val odometer = log.odometer?.km
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("${item.name} done today?") },
+        text = {
+            Text(if (failed) "Service not saved. Try again."
+            else "Saves ${dayText(today)}${odometer?.let { " at ${km(it)}, the mileage you last entered" }.orEmpty()}. For another date or mileage, cancel and tap the item.")
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                saving = true
+                scope.launch {
+                    if (ServiceLog.recordService(RecordRow(itemId = item.id, epochDay = today.toEpochDay(), km = odometer, kind = RecordKind.Service))) close()
+                    else { failed = true; saving = false }
+                }
+            }) { Text("Save as done") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -388,20 +431,20 @@ private fun ColumnScope.HiddenPage(log: ServiceView, done: () -> Unit) {
     Actions(if (failed) "Item not shown. Try again." else null) {}
 }
 
-/** Fuel without a drive session. Add fill-up is a page inside Fuel, so moving returns to Drive and drops it. */
+/** Fuel without a drive session. The fill-up form is a page inside Fuel, so moving returns to Drive and drops it. */
 @Composable
-internal fun ColumnScope.FillUps(log: ServiceView, summary: @Composable () -> Unit) {
-    var adding by remember(log.car?.id) { mutableStateOf(false) }
-    if (adding) {
-        FillUpPage(log, done = { adding = false })
+internal fun ColumnScope.FillUps(log: ServiceView, adding: Boolean, onAdding: (Boolean) -> Unit, draft: FillUpForm?, onDraft: (FillUpForm?) -> Unit, summary: @Composable () -> Unit) {
+    var editing by remember(log.car?.id) { mutableStateOf<FillUpRow?>(null) }
+    if (adding || editing != null) {
+        FillUpPage(log, editing, draft, onDraft, done = { editing = null; onAdding(false) })
     } else {
         summary()
-        FillUpList(log, add = { adding = true })
+        FillUpList(log, add = { onAdding(true) }, edit = { editing = it })
     }
 }
 
 @Composable
-private fun ColumnScope.FillUpList(log: ServiceView, add: () -> Unit) {
+private fun ColumnScope.FillUpList(log: ServiceView, add: () -> Unit, edit: (FillUpRow) -> Unit) {
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<FillUpRow?>(null) }
     var deleteFailed by remember { mutableStateOf(false) }
@@ -432,6 +475,7 @@ private fun ColumnScope.FillUpList(log: ServiceView, add: () -> Unit) {
                         Text(listOfNotNull(f.grade, litres(f.centilitres), if (f.full) "Full" else "Partial", tanks[f.id]?.let(::kmL)).joinToString(", "), style = label(15.sp))
                         f.costThb?.let { Text("${thb(it)}, ${thbPerLitre(it, f.centilitres)}", style = label(15.sp)) }
                     }
+                    TextButton(onClick = { edit(f) }, Modifier.semantics { contentDescription = "Edit fill-up, ${dayText(f.date)}, ${km(f.km)}" }) { Text("Edit", fontSize = 17.sp, color = Palette.Text) }
                     TextButton(onClick = { deleting = f; deleteFailed = false }, Modifier.semantics { contentDescription = "Delete fill-up, ${dayText(f.date)}, ${km(f.km)}" }) { Text("Delete", fontSize = 17.sp, color = Palette.Text) }
                 }
             }
@@ -448,86 +492,8 @@ private fun ColumnScope.FillUpList(log: ServiceView, add: () -> Unit) {
     }
 }
 
-/**
- * A reading not above the latest fill-up only warns, since the latest one may be the mistyped one. The fuel type starts
- * at the latest fill-up's, so a car that always takes the same one needs no tap.
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.FillUpPage(log: ServiceView, done: () -> Unit) {
-    val car = log.car ?: return
-    val scope = rememberCoroutineScope()
-    val latest = log.fillUps.firstOrNull()
-    val grades = gradeChoices(car.fuel, latest?.grade)
-    var date by remember { mutableStateOf(log.today?.let(::typed).orEmpty()) }
-    var odo by remember { mutableStateOf("") }
-    var litres by remember { mutableStateOf("") }
-    var cost by remember { mutableStateOf("") }
-    var grade by remember { mutableStateOf(latest?.grade ?: grades.first()) }
-    var full by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
-    val day = parseDate(date)
-    val dateError = dateError(date, day)
-    val km = odo.toIntOrNull()?.takeIf { it > 0 }
-    val centilitres = parseLitres(litres)
-    val costThb = cost.toIntOrNull()?.takeIf { it in 1..MAX_COST_THB }
-    val costError = cost.isNotEmpty() && costThb == null
-
-    PageTitle("Add fill-up", done, "Cancel")
-    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DateField(date, { date = it }, dateError, day, Modifier.weight(1f))
-            NumberField("Odometer (km)", odo, { odo = it }, Modifier.weight(1f), placeholder = log.odometer?.km?.let { "%d".format(it) })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = litres,
-                onValueChange = { typed -> litres = typed.filter { it.isDigit() || it == '.' || it == ',' }.take(6) },
-                modifier = Modifier.weight(1f),
-                textStyle = numeric(20.sp),
-                label = { Text("Litres") },
-                isError = litres.isNotEmpty() && centilitres == null,
-                supportingText = { Text(if (litres.isNotEmpty() && centilitres == null) "Enter up to 150 litres, such as 52.40" else "") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-            OutlinedTextField(
-                value = cost,
-                onValueChange = { typed -> cost = typed.filter(Char::isDigit).take(7) },
-                modifier = Modifier.weight(1f),
-                textStyle = numeric(20.sp),
-                label = { Text("Total paid in THB (optional)") },
-                isError = costError,
-                supportingText = { Text(if (costError) "Enter whole baht, up to 100,000" else "") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-        }
-        Text("Fuel type", style = label(16.sp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (g in grades) Choice(g, g == grade) { grade = g }
-        }
-        Row(
-            Modifier.fillMaxWidth(0.5f).heightIn(min = 56.dp).toggleable(value = full, role = Role.Switch) { full = it },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Filled to full", style = label(18.sp, color = Palette.Text), modifier = Modifier.weight(1f))
-            Switch(checked = full, onCheckedChange = null)
-        }
-        if (km != null && latest != null && km <= latest.km) Text("This is not above the last fill-up at ${km(latest.km)}. Check the odometer before saving.", style = label(16.sp, color = Palette.Amber))
-        Text("A partial fill-up counts toward the next full one.", style = label(15.sp))
-    }
-    Actions(if (failed) "Fill-up not saved. Try again." else null) {
-        PrimaryButton("Save fill-up", {
-            scope.launch {
-                if (ServiceLog.addFillUp(FillUpRow(carId = car.id, epochDay = day!!.toEpochDay(), km = km!!, centilitres = centilitres!!, full = full, grade = grade, costThb = costThb))) done() else failed = true
-            }
-        }, enabled = day != null && dateError == null && km != null && centilitres != null && !costError)
-    }
-}
-
-@Composable
-private fun PageTitle(title: String, back: () -> Unit, backText: String, trailing: @Composable () -> Unit = {}) {
+internal fun PageTitle(title: String, back: () -> Unit, backText: String, trailing: @Composable () -> Unit = {}) {
     if (!LocalKeyboardOpen.current) Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         HeaderButton(backText, Modifier.height(48.dp), back)
         Text(title, style = label(22.sp, FontWeight.Bold, Palette.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -536,7 +502,7 @@ private fun PageTitle(title: String, back: () -> Unit, backText: String, trailin
 }
 
 @Composable
-private fun Actions(error: String?, content: @Composable () -> Unit) =
+internal fun Actions(error: String?, content: @Composable () -> Unit) =
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         content()
         error?.let { Text(it, style = label(17.sp, FontWeight.SemiBold, Palette.Amber)) }
@@ -573,7 +539,7 @@ internal fun TextField(
 
 /** The parsed date is repeated in words under the field, so a day-month mix-up shows before saving. */
 @Composable
-private fun DateField(value: String, onValue: (String) -> Unit, error: String?, parsed: LocalDate?, modifier: Modifier) =
+internal fun DateField(value: String, onValue: (String) -> Unit, error: String?, parsed: LocalDate?, modifier: Modifier) =
     OutlinedTextField(
         value = value,
         onValueChange = { onValue(it.take(10)) },
@@ -586,7 +552,7 @@ private fun DateField(value: String, onValue: (String) -> Unit, error: String?, 
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 
-private fun dateError(text: String, parsed: LocalDate?) = when {
+internal fun dateError(text: String, parsed: LocalDate?) = when {
     text.isBlank() -> "Enter the date"
     parsed == null -> "Enter a date as DD/MM/YYYY, such as 19/11/2026"
     parsed.isAfter(LocalDate.now()) -> "The date is after today"
@@ -598,10 +564,10 @@ private fun everyError(text: String, max: Int) =
 
 private fun preview(item: ServiceItem) = "With this: ${item.detail}"
 
-private fun typed(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US))
+internal fun typed(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US))
 
 
-private fun kmL(t: Tank) = "%.1f km/L".format(Locale.US, t.kmL)
+internal fun kmL(t: Tank) = "%.1f km/L".format(Locale.US, t.kmL)
 
 private fun thb(n: Int) = "%,d THB".format(Locale.US, n)
 

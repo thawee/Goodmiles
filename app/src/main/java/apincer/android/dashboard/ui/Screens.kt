@@ -30,7 +30,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +65,7 @@ import apincer.android.dashboard.Threshold
 import apincer.android.dashboard.UNCONFIRMED
 import apincer.android.dashboard.temperatureNote
 import apincer.android.dashboard.EngineLimit
+import apincer.android.dashboard.FillUpForm
 import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.Gearbox
 import apincer.android.dashboard.Level
@@ -78,7 +84,11 @@ import apincer.android.dashboard.UpdateState
 import apincer.android.dashboard.Updates
 import apincer.android.dashboard.altitudeText
 import apincer.android.dashboard.boostKpa
+import apincer.android.dashboard.ThemeMode
+import apincer.android.dashboard.averageText
 import apincer.android.dashboard.distanceSinceRefuel
+import apincer.android.dashboard.distanceText
+import apincer.android.dashboard.timeText
 import apincer.android.dashboard.engineStopped
 import apincer.android.dashboard.faultStatus
 import apincer.android.dashboard.map
@@ -89,7 +99,7 @@ import java.util.Locale
 enum class Screen(val title: String, val lockedWhileMoving: Boolean, val icon: Int? = null) {
     Drive("Drive", false),
     Engine("Engine details", true, R.drawable.ic_engine),
-    Fuel("Fuel", true, R.drawable.ic_fuel),
+    Fuel("Trip & fuel", true, R.drawable.ic_fuel),
     Maint("Maintenance", true, R.drawable.ic_wrench),
     RoadTrip("Pre-trip", true, R.drawable.ic_wrench),
     Settings("Settings", true, R.drawable.ic_sliders),
@@ -118,8 +128,15 @@ fun App(
     onOverlaySettings: () -> Unit,
 ) {
     val visibleScreen = if (snapshot.moving && screen.lockedWhileMoving) Screen.Drive else screen
+    // Set by the button on Drive too, which opens Fuel at its form.
+    var addingFillUp by remember { mutableStateOf(false) }
+    var fillUpDraft by remember(snapshot.car?.id) { mutableStateOf<FillUpForm?>(null) }
+    LaunchedEffect(visibleScreen) { if (visibleScreen != Screen.Fuel) addingFillUp = false }
     LaunchedEffect(screen, visibleScreen) { if (screen != visibleScreen) onScreen(visibleScreen) }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Primary, background = Palette.Background, surface = Palette.CardRaised)) {
+    val colors = if (Palette.day) lightColorScheme(primary = Palette.Primary, onPrimary = Color.White, background = Palette.Background, surface = Palette.Card,
+        surfaceContainer = Palette.Card, surfaceContainerHigh = Palette.Card, onSurface = Palette.Text, onSurfaceVariant = Palette.Muted)
+    else darkColorScheme(primary = Palette.Primary, onPrimary = Color.White, background = Palette.Background, surface = Palette.CardRaised)
+    MaterialTheme(colorScheme = colors) {
         // adjustResize shrinks the window while the keyboard is open. At 240 dpi only about 40 dp would remain under the
         // headers, so they step aside for the field being typed.
         BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -129,12 +146,12 @@ fun App(
                     Modifier.fillMaxSize().padding(if (keyboardOpen) 8.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!keyboardOpen) Header(snapshot, visibleScreen, scenario, overlayAllowed, onScreen, onScenario, onStripMode)
+                    if (!keyboardOpen) Header(snapshot, visibleScreen, scenario, overlayAllowed, onScreen, onScenario, onStripMode, onAddFillUp = { addingFillUp = true; onScreen(Screen.Fuel) })
                     if (!overlayAllowed && !keyboardOpen) OverlayNotice(onOverlaySettings)
                     when (visibleScreen) {
                         Screen.Drive -> Drive(snapshot, speedSource, onScreen, onParked)
                         Screen.Engine -> Engine(snapshot)
-                        Screen.Fuel -> Fuel(snapshot)
+                        Screen.Fuel -> Fuel(snapshot, addingFillUp, { addingFillUp = it }, fillUpDraft, { fillUpDraft = it })
                         Screen.Maint -> Maintenance(snapshot)
                         Screen.RoadTrip -> RoadTripChecklist()
                         Screen.Settings -> SettingsScreen(snapshot, stripPlace, speedWarning, speedSource, overlayAllowed, onScreen, onStripPlace, onSpeedWarning, onSpeedSource, onChooseCar, onOverlaySettings)
@@ -157,6 +174,7 @@ private fun Header(
     onScreen: (Screen) -> Unit,
     onScenario: (Scenario) -> Unit,
     onStripMode: () -> Unit,
+    onAddFillUp: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
     if (screen == Screen.Drive) {
         Text(s.car?.name?.ifBlank { null } ?: Screen.Drive.title, style = label(20.sp, FontWeight.Bold, Palette.Text))
@@ -170,6 +188,7 @@ private fun Header(
     }
     Spacer(Modifier.weight(1f))
     if (s.demo) DemoMenu(scenario, onScenario)
+    else if (screen == Screen.Drive && !s.moving) HeaderButton("Add fill-up", onClick = onAddFillUp)
     // Names what the owner sees next. The app behind may be the launcher, not the map.
     HeaderButton(if (overlayAllowed) "Strip mode" else "Close", onClick = onStripMode)
 }
@@ -314,7 +333,7 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
         // Speed stays on the right, nearest the driver in a right-hand-drive van.
         Card(Modifier.weight(1f).fillMaxHeight()) {
             Text("Speed", style = label(16.sp))
-            Gauge((s.speedKmh as? Reading.Value)?.value, "km/h", 0f..160f, speedWarning.limit?.toDouble(), s.overLimitKmh != null, Modifier.weight(1f).fillMaxWidth())
+            Gauge((s.speedKmh as? Reading.Value)?.value, "km/h", 0f..160f, speedWarning.limit?.toDouble(), s.overLimitKmh != null, Modifier.weight(1f).fillMaxWidth(), marks = 40)
             // The note names the source only when it is GPS or a fallback, so the usual vehicle speed carries no note.
             Text(when {
                 s.speedFrom == SpeedSource.Gps -> "From GPS"
@@ -328,7 +347,14 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
             Modifier.fillMaxWidth().height(64.dp).background(Palette.Card, cardShape).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Menus unlock when the vehicle stops", style = label(19.sp), modifier = Modifier.weight(1f))
+            val trip by Dashboard.trip.collectAsStateWithLifecycle()
+            val lock = "Menus unlock when the vehicle stops"
+            if (s.demo || trip.drivingMs == 0L) {
+                Text(lock, style = label(19.sp), modifier = Modifier.weight(1f))
+            } else {
+                Text("Trip ${trip.distanceText()}  ·  ${trip.timeText()}  ·  ${trip.averageText()} average", style = numeric(19.sp), maxLines = 1, softWrap = false)
+                Text(lock, style = label(16.sp), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp))
+            }
             // Without a speed reading the app cannot see the van stop, so the owner can say so (UI.md).
             if (!s.demo && s.speedKmh !is Reading.Value) {
                 Spacer(Modifier.width(16.dp))
@@ -461,7 +487,7 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
 }
 
 @Composable
-private fun ColumnScope.Fuel(s: Snapshot) {
+private fun ColumnScope.Fuel(s: Snapshot, adding: Boolean, onAdding: (Boolean) -> Unit, draft: FillUpForm?, onDraft: (FillUpForm?) -> Unit) {
     val log by ServiceLog.view.collectAsStateWithLifecycle()
     var updatingMileage by remember(log.car?.id) { mutableStateOf(false) }
     val fuel = s.fuel
@@ -469,8 +495,9 @@ private fun ColumnScope.Fuel(s: Snapshot) {
         Fuel(s, fuel)
     } else if (updatingMileage) {
         MileagePage(log, done = { updatingMileage = false })
-    } else FillUps(log) {
+    } else FillUps(log, adding, onAdding, draft, onDraft) {
         val distance = log.car?.let { distanceSinceRefuel(it.id, log.fillUps, log.odometer, log.today) }
+        TripCard(s.demo)
         Card(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -495,6 +522,49 @@ private fun ColumnScope.Fuel(s: Snapshot, fuel: FuelSession) = Row(Modifier.fill
         Row2("Fuel used", if (fuel.fuelUsedL is Reading.Value) "${fuel.fuelUsedL.text(1)} L" else "--")
         Row2("Data coverage", fuel.coverage)
     }
+}
+
+/** Distance, driving time and average for the trip in progress. Resetting asks first, since the numbers cannot come back. */
+@Composable
+private fun TripCard(demo: Boolean) {
+    val trip by Dashboard.trip.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var resetting by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            for ((name, value) in listOf("Trip distance" to trip.distanceText(), "Driving time" to trip.timeText(), "Average speed" to trip.averageText())) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = label(16.sp), maxLines = 1)
+                    Text(value, style = numeric(28.sp), maxLines = 1, softWrap = false)
+                }
+            }
+            PrimaryButton("Reset trip", { resetting = true }, enabled = trip.drivingMs > 0)
+        }
+        Text(when {
+            demo -> "Demo drives are not added to the trip."
+            !trip.complete -> "Some driving is missing, because the speed was lost for a while."
+            else -> "Stops do not count in the average. A new trip starts after 4 hours without driving."
+        }, style = label(15.sp))
+    }
+    if (resetting) AlertDialog(
+        onDismissRequest = { resetting = false },
+        title = { Text("Reset this trip?") },
+        text = { Text("Distance, driving time and average speed go back to zero. This cannot be undone.") },
+        confirmButton = { TextButton(onClick = { Dashboard.resetTrip(context); resetting = false }) { Text("Reset trip") } },
+        dismissButton = { TextButton(onClick = { resetting = false }) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ThemeSettings() {
+    val mode by Dashboard.themeMode.collectAsStateWithLifecycle()
+    Text("Screen colours", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (option in ThemeMode.entries) Choice(option.label, option == mode) { Dashboard.themeMode.value = option }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text("Automatic is light from sunrise to sunset. It changes the dial over the map too.", style = label(16.sp))
 }
 
 @Composable
@@ -531,6 +601,8 @@ private fun ColumnScope.SettingsScreen(
                 Text(if (s.demo) "Demo values. No vehicle link." else s.link.label, style = label(16.sp), modifier = Modifier.weight(1f))
                 HeaderButton(Screen.Connection.title, Modifier.height(56.dp)) { onScreen(Screen.Connection) }
             }
+            Spacer(Modifier.height(24.dp))
+            ThemeSettings()
             Spacer(Modifier.height(24.dp))
             StripStyleSettings()
             Spacer(Modifier.height(16.dp))

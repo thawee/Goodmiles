@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import apincer.android.dashboard.ui.App
+import apincer.android.dashboard.ui.Palette
 import apincer.android.dashboard.ui.Screen
 
 class MainActivity : ComponentActivity() {
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Dashboard.load(this)
         applyDemoExtras(intent)
+        // Set before the first frame, which would otherwise flash the night colours by day.
+        Palette.day = Dashboard.day.value
         setContent {
             val snapshot by Dashboard.snapshot.collectAsStateWithLifecycle(Dashboard.currentSnapshot())
             val scenario by Dashboard.scenario.collectAsStateWithLifecycle()
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("obd")?.let { Dashboard.setSource(this, Source.parse(it) ?: Source.Demo) }
         intent.getStringExtra("strip")?.let(StripPlace::extra)?.let { Dashboard.stripPlace.value = it }
         intent.getStringExtra("style")?.let(StripStyle::extra)?.let { Dashboard.stripStyle.value = it }
+        intent.getStringExtra("theme")?.let { name -> ThemeMode.entries.firstOrNull { it.name == name }?.let { Dashboard.themeMode.value = it; Dashboard.refreshDay() } }
         intent.getStringExtra("readings")?.let { Dashboard.stripReadings.value = StripReading.extra(it) }
         // `Coolant:95,Rpm:2500` turns those engine warnings on at those limits.
         intent.getStringExtra("warn")?.let { v ->

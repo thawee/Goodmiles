@@ -69,6 +69,13 @@ object Dashboard {
     /** Plays once when any warning starts, speed or engine. */
     val chime = MutableStateFlow(true)
     val speedSource = MutableStateFlow(SpeedSource.Vehicle)
+    val themeMode = MutableStateFlow(ThemeMode.Automatic)
+    /** Whether the day colours show now. The service keeps it current. */
+    val day = MutableStateFlow(false)
+    /** The last GPS place, for sunrise and sunset. Kept in memory only. */
+    val place = MutableStateFlow<Place?>(null)
+    val trip = MutableStateFlow(Trip())
+    val tracked = MutableStateFlow(Tracked())
     /** The owner's `Record gearbox data` choice in Connection details. Off until chosen, kept across restarts. */
     val recordGearbox = MutableStateFlow(false)
     /** The head unit's GPS speed, null until a fix with a speed arrives. The service listens while location is allowed. */
@@ -150,6 +157,10 @@ object Dashboard {
         }
         chime.value = p.getBoolean(CHIME, true)
         speedSource.value = SpeedSource.parse(p.getString(SPEED_SOURCE, null))
+        themeMode.value = ThemeMode.parse(p.getString(THEME, null))
+        trip.value = Trip.parse(p.getString(TRIP, null))
+        tracked.value = Tracked.parse(p.getString(TRACKED, null))
+        refreshDay()
         source.value = p.getString(SOURCE, null)?.let(Source::parse) ?: Source.Demo
         checkLocation(context)
         // Live mode would otherwise show demo values until the service's first tick.
@@ -161,6 +172,7 @@ object Dashboard {
         vehicle.value = null
         publish(read(SystemClock.elapsedRealtime()))
         carId.value = id
+        resetTrip(context)
         prefs(context).edit().putLong(CAR_ID, id).apply()
     }
 
@@ -186,6 +198,22 @@ object Dashboard {
 
     fun saveSpeedSource(context: Context, s: SpeedSource) = prefs(context).edit().putString(SPEED_SOURCE, s.name).apply()
 
+    fun saveThemeMode(context: Context, mode: ThemeMode) = prefs(context).edit().putString(THEME, mode.name).apply()
+
+    fun refreshDay() {
+        val log = ServiceLog.view.value
+        day.value = isDay(themeMode.value, System.currentTimeMillis(), place.value ?: Place.Bangkok, clockTrusted = log.car == null || log.today != null)
+    }
+
+    fun saveTrip(context: Context, t: Trip) = prefs(context).edit().putString(TRIP, t.saved()).apply()
+
+    fun saveTracked(context: Context, t: Tracked) = prefs(context).edit().putString(TRACKED, t.saved()).apply()
+
+    fun resetTrip(context: Context) {
+        trip.value = Trip()
+        saveTrip(context, trip.value)
+    }
+
     fun setRecordGearbox(context: Context, on: Boolean) {
         recordGearbox.value = on
         prefs(context).edit().putBoolean(RECORD_GEARBOX, on).apply()
@@ -203,6 +231,9 @@ object Dashboard {
     private const val WARN_ON = "engine_warning_on_"
     private const val WARN_AT = "engine_warning_at_"
     private const val SPEED_SOURCE = "speed_source"
+    private const val THEME = "theme"
+    private const val TRIP = "trip"
+    private const val TRACKED = "tracked_since_odometer"
     private const val RECORD_GEARBOX = "record_gearbox"
     private const val SOURCE = "obd_source"
     private const val CAR_ID = "car_id"

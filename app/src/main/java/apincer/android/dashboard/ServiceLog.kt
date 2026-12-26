@@ -146,6 +146,7 @@ interface ServiceDao {
     @Update suspend fun updateRecord(row: RecordRow)
     @Insert suspend fun insertOdometer(row: OdometerRow)
     @Insert suspend fun insertFillUps(rows: List<FillUpRow>)
+    @Update suspend fun updateFillUp(row: FillUpRow)
     @Query("DELETE FROM fillup WHERE id = :id") suspend fun deleteFillUp(id: Long)
     @Query("UPDATE item SET everyKm = :everyKm, everyMonths = :everyMonths, soonKm = :soonKm, soonDays = :soonDays WHERE id = :id")
     suspend fun setSchedule(id: Long, everyKm: Int?, everyMonths: Int?, soonKm: Int, soonDays: Int)
@@ -359,6 +360,13 @@ object ServiceLog {
     suspend fun addFillUp(row: FillUpRow) = write {
         dao.insertFillUps(listOf(row))
         raiseOdometer(row.carId, row.epochDay, row.km)
+    }
+
+    /** Replaces a saved fill-up. When its mistyped reading was also the car's current odometer, that is corrected with it. */
+    suspend fun editFillUp(old: FillUpRow, row: FillUpRow) = write {
+        dao.updateFillUp(row.copy(savedDay = LocalDate.now().toEpochDay()))
+        if (row.km < old.km && dao.currentOdometer(row.carId)?.km == old.km) dao.insertOdometer(OdometerRow(carId = row.carId, epochDay = row.epochDay, km = row.km))
+        else raiseOdometer(row.carId, row.epochDay, row.km)
     }
 
     suspend fun deleteFillUp(id: Long) = write { dao.deleteFillUp(id) }
