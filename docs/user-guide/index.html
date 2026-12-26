@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Goodmiles user guide</title>
+<meta name="claude:search" content="User guide for Goodmiles, a car dashboard app for an Android head unit that reads a van through an OBD2 adapter. Read how to set it up, use the dial over the map, set warnings, record fuel and services, and fix common problems. Blue and white manual with real app screenshots. Also: owner's manual, help page.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1220);--ink:light-dark(#10161d,#eef2f6);--soft:light-dark(#465361,#a9b6c4);--pale:light-dark(#eaf0fb,#16203a);--line:light-dark(#c9d3e6,#2c3a5c);--blue:#2a5db0;--link:light-dark(#2a5db0,#8db4f5);--amber:light-dark(#9a4300,#f2a93b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,64px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+header{background:var(--blue);color:#fff;padding-bottom:0!important}
+h1{font-size:clamp(38px,6vw,52px);line-height:1.05;margin-block:0 12px;font-weight:800}
+h2{font-size:clamp(27px,3.6vw,36px);line-height:1.1;margin-block:0 14px;font-weight:800}
+h3{font-size:20px;line-height:1.25;margin:26px 0 6px}
+p,ul,ol{max-width:68ch;margin-block:0 14px}header p{font-size:19px;max-width:60ch;margin-inline:auto 0}header .in{display:block}
+img{display:block;width:100%;height:auto;border-radius:12px}header img{border-radius:12px 12px 0 0;margin-top:28px}
+nav{position:static;background:var(--pale);display:flex;gap:4px;padding:8px max(5vw,16px);overflow-x:auto}
+nav a{flex:none;padding:12px 14px;color:var(--link);font-weight:600;text-decoration:none;border-radius:8px}nav a:hover{background:var(--bg)}a:focus-visible{outline:3px solid var(--amber)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}.two{grid-template-columns:minmax(0,5fr) minmax(0,7fr)!important}.two.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important}}
+.two{display:grid;gap:28px 44px;align-items:start}.pale{background:var(--pale)}.pale img,.bd img{border:1px solid var(--line)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px 32px;margin:26px auto 0}.keys b{display:block;font-size:18px}
+ol{padding-left:0;list-style:none;counter-reset:n}ol li{counter-increment:n;position:relative;padding:3px 0 12px 46px}
+ol li::before{content:counter(n);position:absolute;left:0;top:2px;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center;padding-top:2px}
+.note{background:var(--pale);border-radius:12px;padding:14px 18px;max-width:72ch}.pale .note{background:var(--bg)}.warn{color:var(--amber);font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 14px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:600}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;margin-top:26px!important}figure{margin:0}figcaption{color:var(--soft);font-size:15px;margin-top:8px}
+footer{background:var(--blue);color:#fff}footer a{color:#fff}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
+</style></head><body>
+<header class="band"><div class="in"><h1>Goodmiles user guide</h1>
+<p style="margin-left:0">Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.16-pilot.</p>
+<img src="img/day.png" width="1280" height="648" alt="Drive screen by day: coolant 88 degrees, gearbox 76 degrees, speed 82 km/h, with RPM, battery, economy and load below"></div></header>
+<nav aria-label="Sections"><a href="#setup">Set up</a><a href="#drive">Drive</a><a href="#dial">Dial over the map</a><a href="#warnings">Warnings</a><a href="#fuel">Trip and fuel</a><a href="#service">Maintenance</a><a href="#pretrip">Pre-trip and engine</a><a href="#settings">Settings</a><a href="#problems">Problems</a></nav>
+
+<section class="band" id="setup"><div class="two"><div><h2>Set up once, while parked</h2>
+<ol><li><b>Plug the OBD2 adapter in</b> and start the engine.</li>
+<li><b>Pair it</b> in the head unit's own Bluetooth settings. Most adapters ask for PIN 1234 or 0000.</li>
+<li><b>Open Goodmiles</b> and go to Settings, then Connection details. Choose Bluetooth and your adapter.</li>
+<li><b>Allow the dial over the map.</b> If Goodmiles says the strip is hidden, tap Open setting and turn on "Display over other apps".</li>
+<li><b>Enter your mileage.</b> In Maintenance, tap Update mileage and copy the odometer from the van's dashboard.</li></ol>
+<p>After that, Goodmiles starts with the head unit and reconnects each time you turn the ignition on.</p></div>
+<figure class="bd"><img loading="lazy" src="img/connect.png" width="1280" height="648" alt="Connection details screen with Demo, Bluetooth and Wi-Fi choices"><figcaption>Connection details. For a Wi-Fi adapter, join its Wi-Fi network first, then enter its address. Demo shows made-up values, so you can look around without a van.</figcaption></figure></div></section>
+
+<section class="band pale" id="drive"><h2>Drive: every reading keeps its place</h2>
+<div class="keys"><p><b>Speed</b>The large dial. The short line on the ring marks your speed limit setting.</p><p><b>Coolant</b>Engine temperature. A note appears when it is rising.</p><p><b>Gearbox (ATF)</b>Gearbox oil temperature. It is marked Unconfirmed, so treat it as a guide only.</p><p><b>Economy</b>Your average km/L, worked out from your fill-ups.</p><p><b>Battery</b>With the engine running, a low value can mean a charging fault.</p><p><b>Load</b>How hard the engine is working, useful on a long climb.</p></div>
+<p style="margin-top:20px"><b>Menus lock while you drive</b> and unlock about 5 seconds after you stop. While you drive, the bottom line shows your trip. If the app has no speed reading, tap Vehicle is parked to unlock the menus. Two dashes (--) mean there is no reading, never zero.</p></section>
+
+<section class="band" id="dial"><h2>Keep the dial over your map or video</h2>
+<p>Tap <b>Strip mode</b> to leave Goodmiles. A small dial stays on top of whatever is open.</p>
+<ul><li><b>Move it:</b> drag it anywhere. It stays there after a restart.</li><li><b>Open Goodmiles:</b> tap the dial.</li><li><b>Change it:</b> in Settings, choose Dial and wing or Full circle, and which temperatures to show.</li></ul>
+<div class="maps bd"><figure><img loading="lazy" src="img/map-w1.png" width="540" height="300" alt="Light dial with a wing over a light map"><figcaption>Dial and wing, day colours</figcaption></figure><figure><img loading="lazy" src="img/map-b2.png" width="540" height="300" alt="Dark full circle dial over a dark map"><figcaption>Full circle, night colours</figcaption></figure><figure><img loading="lazy" src="img/map-b3.png" width="540" height="300" alt="Amber dial with the words Over 100 km/h"><figcaption>Amber edge during a warning</figcaption></figure></div></section>
+
+<section class="band pale" id="warnings"><div class="two"><div><h2>Amber means check this now</h2>
+<p>A reading turns amber when it passes <b>a limit you set</b>. Limits are off until you turn them on in Settings. They are your own limits, not Hyundai's.</p>
+<p>Short peaks are ignored: a reading must stay past the limit for the time shown here. The chime plays once when a warning starts.</p>
+<p>The dial also warns when the check-engine light is on or the connection is lost.</p>
+<p class="warn">Do not rely on the gearbox warning alone. That temperature is not confirmed yet. If the van's own warning lights or gauges disagree with the app, trust the van.</p></div>
+<table class="stack"><thead><tr><th>Warning</th><th>Starting limit</th><th>Must last</th></tr></thead><tbody><tr><td>Speed</td><td>Over 100 km/h</td><td>3 seconds</td></tr><tr><td>RPM</td><td>Over 4,000 rpm</td><td>5 seconds</td></tr><tr><td>Coolant</td><td>Over 105 °C</td><td>10 seconds</td></tr><tr><td>Gearbox (ATF)</td><td>Over 115 °C</td><td>10 seconds</td></tr><tr><td>Battery</td><td>Under 13.0 V, engine running</td><td>30 seconds</td></tr></tbody></table></div></section>
+
+<section class="band" id="fuel"><div class="two flip"><div class="bd"><img loading="lazy" src="img/fillup.png" width="1280" height="648" alt="Add fill-up form: 650 baht at 31.95 per litre gives 20.34 litres"><img loading="lazy" style="margin-top:20px" src="img/trip.png" width="1280" height="648" alt="Trip and fuel screen with trip distance, average economy and saved fill-ups"></div>
+<div><h2>Record a refill at the pump</h2>
+<ol><li>Park, then tap <b>Add fill-up</b> on Drive.</li><li><b>Check the odometer.</b> The app suggests it. Correct it with −, + or the number keys.</li><li><b>Type the baht you paid.</b> The app works out the litres from the last price.</li><li><b>Compare the litres with the receipt.</b> If they differ, tap Litres and type the receipt's figure.</li><li>Tap <b>Save fill-up</b>.</li></ol>
+<p>Leave "Filled to full" on only if you filled the tank. The km/L needs two full fill-ups, and every refill in between must be recorded.</p>
+<div class="note"><b>How km/L is worked out:</b> distance between two full fill-ups ÷ litres added since the first one.</div>
+<h3>Correct a mistake</h3><p>Tap Edit beside the fill-up. If the ignition goes off while you are typing, tap Add fill-up again and the unfinished form is usually still there. It is lost if the head unit itself switches off.</p>
+<h3>Your trip</h3><p>Trip & fuel adds up distance, driving time and average speed. Stops do not lower the average. The trip continues after a fuel stop, and a new one starts after 4 hours without driving or when you tap Reset trip.</p></div></div></section>
+
+<section class="band pale" id="service"><div class="two"><div><h2>See what service is due</h2>
+<p>Each bar fills up as the service gets closer. The app goes by distance or time, whichever comes first.</p>
+<h3>Set an item up</h3><p>Tap the item, enter how often it is due from your service book, and save. For a Thailand H-1 (2012 to 2017, A2 2.5 diesel automatic), Settings can suggest a schedule. If you don't know the last service, use Set starting point.</p>
+<h3>After a service</h3><p>Tap <b>Update mileage</b> first, then <b>Done</b> beside the item. Done saves today's date and the mileage you last entered. For another date, a workshop or a cost, tap the item and choose Record service.</p>
+<h3>Keep a backup</h3><p>In Settings, Export backup saves your vehicles, schedules, services and fill-ups to a file. Keep a copy off the head unit. Uninstalling Goodmiles deletes its records.</p></div>
+<img loading="lazy" src="img/maint.png" width="1280" height="648" alt="Maintenance list with progress bars and Done buttons"></div></section>
+
+<section class="band" id="pretrip"><h2>Before a long trip, and when the engine light is on</h2><div class="maps bd" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))">
+<figure><img loading="lazy" src="img/pretrip.png" width="1280" height="648" alt="Pre-trip checklist"><figcaption><b>Pre-trip</b> lists tyres and spare, engine oil, coolant, brake fluid, and belts and hoses. Tick each one while parked and cold. The date is saved. It does not replace a workshop inspection.</figcaption></figure>
+<figure><img loading="lazy" src="img/engine.png" width="1280" height="648" alt="Engine details with the check engine lamp and stored codes"><figcaption><b>Engine</b> shows the check-engine light, its stored codes and more engine readings. Show the codes to a workshop. Goodmiles only reads them and cannot clear them.</figcaption></figure></div></section>
+
+<section class="band pale" id="settings"><div class="two flip"><img loading="lazy" src="img/set1.png" width="1280" height="648" alt="Settings with screen colours, strip style, position and readings"><div><h2>Make it yours in Settings</h2>
+<ul><li><b>Screen colours:</b> Automatic is light from sunrise to sunset. Or choose Day or Night.</li><li><b>Strip style, position and readings:</b> how the dial over the map looks.</li><li><b>Speed and engine warnings:</b> your limits, and the chime.</li><li><b>Speed source:</b> the van or GPS. If your choice has no reading, the other is used.</li><li><b>App update:</b> tap Check for updates, download, then install. Your records stay.</li></ul></div></div></section>
+
+<section class="band" id="problems"><h2>If something is wrong</h2><table class="stack"><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>
+<tr><td>Vehicle connection lost</td><td>Check that the ignition is on and the adapter is firmly plugged in. The app keeps trying to reconnect. Connection details shows the last problem.</td></tr>
+<tr><td>Readings show Demo</td><td>Open Settings, then Connection details, and choose your adapter.</td></tr>
+<tr><td>No dial over the map</td><td>Allow "Display over other apps" for Goodmiles. The dial also hides while Goodmiles itself is open.</td></tr>
+<tr><td>Menus stay locked when parked</td><td>Wait about 5 seconds. With no speed reading, tap Vehicle is parked.</td></tr>
+<tr><td>km/L looks too high</td><td>A refill is probably missing. Add it with its own date and odometer.</td></tr>
+<tr><td>km/L looks too low, or odd</td><td>Check the odometer and litres of the last fill-up, then tap Edit.</td></tr>
+<tr><td>Trip says some driving is missing</td><td>The speed was lost for a while, so the distance is a little short.</td></tr>
+<tr><td>Day colours at night</td><td>Check the head unit's date, time and time zone, or choose Night.</td></tr></tbody></table></section>
+<footer class="band"><p style="margin-bottom:0">Screenshots show sample values. Set things up while parked, and keep your eyes on the road. Download: <a href="https://github.com/thawee/Goodmiles/releases">github.com/thawee/Goodmiles/releases</a></p></footer>
+</body></html>

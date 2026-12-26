@@ -1,5 +1,9 @@
 # Goodmiles app
 
+**[User guide](docs/user-guide/README.md)** | [Download the latest version](https://github.com/thawee/Goodmiles/releases/latest)
+
+[![What Goodmiles does: live readings, a dial over the map, warnings, fuel use, trips and service reminders](docs/infographic/goodmiles-features.png)](docs/user-guide/README.md)
+
 Goodmiles targets the 2012 Hyundai H-1 2.5 diesel automatic on an Android 10 head unit. It includes the overlay strip, Drive, Engine, Temperatures, Fuel, Maintenance and Settings. Fresh installs start with the H-1 profile; existing profiles and records stay intact. Settings > Vehicle also offers the H-1 preset for existing installs.
 
 Live OBD supports generic engine readings through an ELM327-compatible adapter (paired Bluetooth Classic, bonded BLE, or a network address). Demo stays available and is labelled. The OBD2TH BT-015 connects to the H-1 over Bluetooth Classic on CAN 11/500 (checked 2026-11-21). BLE devices that do not bond are not discoverable in this build. The H-1 reports no fuel level or fuel rate, so fuel economy comes from fill-ups entered by hand, with fuel type and an optional price. ATF is not implemented.
