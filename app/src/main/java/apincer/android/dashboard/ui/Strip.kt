@@ -2,6 +2,7 @@ package apincer.android.dashboard.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +83,7 @@ fun Strip(s: Snapshot, place: StripPlace, modifier: Modifier = Modifier, onOpen:
     // The whole block grows with the font setting, so its proportions hold at any text size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density * blockScale(density.fontScale), 1f)) {
-        val block: @Composable () -> Unit = { Dials(style, speed, dials, dialOnRight = place.right) }
+        val block: @Composable () -> Unit = { Dials(style, speed, dials, dialOnRight = place.right, edge = if (status?.level == Level.Fault) Palette.Amber else Palette.Muted) }
         Column(
             modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Open dashboard", onClick = onOpen).clearAndSetSemantics {
                 contentDescription = (listOf(speed.spoken()) + dials.map { it.spoken() } + listOfNotNull(status?.let { "status ${it.text}" })).joinToString()
@@ -93,8 +94,8 @@ fun Strip(s: Snapshot, place: StripPlace, modifier: Modifier = Modifier, onOpen:
             // The pills open towards the middle of the screen, away from the corner the block is measured from.
             if (!place.bottom) block()
             if (s.demo || status != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.demo) Pill("Demo", Palette.CardRaised, Palette.Text)
-                status?.let { if (it.level == Level.Fault) Pill(it.text, Palette.Amber, Palette.Background) else Pill(it.text, Palette.CardRaised, Palette.Text) }
+                if (s.demo) Pill("Demo", Palette.CardRaised, Palette.Text, Palette.Muted)
+                status?.let { if (it.level == Level.Fault) Pill(it.text, Palette.Amber, Palette.Background, Palette.Amber) else Pill(it.text, Palette.CardRaised, Palette.Text, Palette.Muted) }
             }
             if (place.bottom) block()
         }
@@ -125,37 +126,38 @@ private const val SMALL_STEP = 89f
 private fun wingWidth(dials: Int) = if (dials == 0) DIAL else DIAL + 16 + SMALL_STEP * dials
 
 @Composable
-private fun Pill(text: String, fill: Color, ink: Color) = Text(
+private fun Pill(text: String, fill: Color, ink: Color, edge: Color) = Text(
     text,
     style = label(18.sp, FontWeight.SemiBold, ink),
     maxLines = 1,
     softWrap = false,
-    modifier = Modifier.background(fill, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+    modifier = Modifier.background(fill, RoundedCornerShape(20.dp)).border(EDGE.dp, edge, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
 )
 
 @Composable
-private fun Dials(style: StripStyle, speed: Speed, dials: List<StripDial>, dialOnRight: Boolean) {
+private fun Dials(style: StripStyle, speed: Speed, dials: List<StripDial>, dialOnRight: Boolean, edge: Color) {
     val measurer = rememberTextMeasurer()
     val size = stripBlockSize(style, dials.size, 1f)
     Canvas(Modifier.size(size.width.dp, size.height.dp)) {
         when (style) {
-            StripStyle.Wing -> wing(measurer, speed, dials, dialOnRight)
-            StripStyle.Circle -> circle(measurer, speed, dials)
+            StripStyle.Wing -> wing(measurer, speed, dials, dialOnRight, edge)
+            StripStyle.Circle -> circle(measurer, speed, dials, edge)
         }
     }
 }
 
-private val Hairline = Color(0x33FFFFFF)
+/** Wide and light enough to part the dark block from a dark map or video. */
+private const val EDGE = 2.5f
 
 /** Speed on the side nearest the screen edge, so a temperature dial that comes or goes never moves it. */
-private fun DrawScope.wing(m: TextMeasurer, speed: Speed, dials: List<StripDial>, dialOnRight: Boolean) {
+private fun DrawScope.wing(m: TextMeasurer, speed: Speed, dials: List<StripDial>, dialOnRight: Boolean, edge: Color) {
     val width = wingWidth(dials.size)
     val cx = if (dialOnRight) width - DIAL / 2 else DIAL / 2
     val cy = DIAL / 2
     if (dials.isNotEmpty()) {
         val corner = CornerRadius(52.dp.toPx())
         drawRoundRect(Palette.Card, at(0f, 12f), Size(width.dp.toPx(), 104.dp.toPx()), corner)
-        drawRoundRect(Hairline, at(.5f, 12.5f), Size((width - 1).dp.toPx(), 103.dp.toPx()), corner, Stroke(1.dp.toPx()))
+        drawRoundRect(edge, at(EDGE / 2, 12 + EDGE / 2), Size((width - EDGE).dp.toPx(), (104 - EDGE).dp.toPx()), CornerRadius((52 - EDGE / 2).dp.toPx()), Stroke(EDGE.dp.toPx()))
         val first = if (dialOnRight) 56f else DIAL + 49
         dials.forEachIndexed { i, d ->
             val x = first + SMALL_STEP * i
@@ -165,15 +167,15 @@ private fun DrawScope.wing(m: TextMeasurer, speed: Speed, dials: List<StripDial>
             words(m, d.label, x, 100f, 16f, Palette.Muted, FontWeight.Medium)
         }
     }
-    face(cx, cy, DIAL / 2, Palette.Background)
+    face(cx, cy, DIAL / 2, edge)
     ring(cx, cy, 53f, 7f, 135f, 270f, speed.value, 0f..160f, speed.limit?.toDouble(), speed.high)
     words(m, speed.value?.toString() ?: "--", cx, 77f, 46f, speed.ink(), FontWeight.Bold)
     words(m, speed.unit, cx, 108f, 16f, Palette.Muted, FontWeight.Medium)
 }
 
-private fun DrawScope.circle(m: TextMeasurer, speed: Speed, dials: List<StripDial>) {
+private fun DrawScope.circle(m: TextMeasurer, speed: Speed, dials: List<StripDial>, edge: Color) {
     val c = CIRCLE / 2
-    face(c, c, c, Palette.Background)
+    face(c, c, c, edge)
     ring(c, c, 90f, 9f, 150f, 240f, speed.value, 0f..160f, speed.limit?.toDouble(), speed.high)
     words(m, speed.value?.toString() ?: "--", c, 103f, 68f, speed.ink(), FontWeight.Bold)
     words(m, speed.unit, c, 125f, 17f, Palette.Muted, FontWeight.Medium)
@@ -188,9 +190,9 @@ private fun DrawScope.circle(m: TextMeasurer, speed: Speed, dials: List<StripDia
 private fun StripDial.ink() = if (high) Palette.Amber else Palette.Text
 private fun Speed.ink() = if (high) Palette.Amber else Palette.Text
 
-private fun DrawScope.face(cx: Float, cy: Float, r: Float, fill: Color) {
-    drawCircle(fill, r.dp.toPx(), at(cx, cy))
-    drawCircle(Hairline, (r - .5f).dp.toPx(), at(cx, cy), style = Stroke(1.dp.toPx()))
+private fun DrawScope.face(cx: Float, cy: Float, r: Float, edge: Color) {
+    drawCircle(Palette.Background, r.dp.toPx(), at(cx, cy))
+    drawCircle(edge, (r - EDGE / 2).dp.toPx(), at(cx, cy), style = Stroke(EDGE.dp.toPx()))
 }
 
 private fun DrawScope.arrow(x: Float, y: Float) {
