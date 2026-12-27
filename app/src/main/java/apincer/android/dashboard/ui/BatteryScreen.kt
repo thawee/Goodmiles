@@ -40,7 +40,11 @@ import apincer.android.dashboard.battery.Battery
 import apincer.android.dashboard.battery.BatteryLink
 import apincer.android.dashboard.battery.BatteryView
 import apincer.android.dashboard.battery.BatteryWarning
+import apincer.android.dashboard.battery.DeviceCheck
+import apincer.android.dashboard.battery.DeviceKind
 import apincer.android.dashboard.battery.FoundBattery
+import apincer.android.dashboard.battery.checkDevice
+import apincer.android.dashboard.battery.lines
 import apincer.android.dashboard.battery.missingBatteryAccess
 import apincer.android.dashboard.battery.nearbyBatteries
 import apincer.android.dashboard.battery.searchBlocked
@@ -52,6 +56,7 @@ import kotlin.math.roundToInt
 private sealed interface BatteryPage {
     data object All : BatteryPage
     data object Search : BatteryPage
+    data class Check(val device: FoundBattery) : BatteryPage
     data class Edit(val battery: Battery) : BatteryPage
 }
 
@@ -62,7 +67,8 @@ internal fun ColumnScope.BatteryScreen() {
     val views by Batteries.views.collectAsStateWithLifecycle()
     when (val p = page) {
         BatteryPage.All -> AllBatteries(views, { page = BatteryPage.Search }, { page = BatteryPage.Edit(it) })
-        BatteryPage.Search -> SearchBatteries(views.map { it.battery.address }.toSet(), { page = BatteryPage.All }) { page = BatteryPage.Edit(it) }
+        BatteryPage.Search -> SearchBatteries(views.map { it.battery.address }.toSet(), { page = BatteryPage.All }, { page = BatteryPage.Check(it) }) { page = BatteryPage.Edit(it) }
+        is BatteryPage.Check -> CheckDevice(p.device) { page = BatteryPage.Search }
         is BatteryPage.Edit -> EditBattery(p.battery, isNew = views.none { it.battery.address == p.battery.address }) { page = BatteryPage.All }
     }
 }
@@ -144,7 +150,7 @@ private fun BatteryRow(name: String, value: String) = Row(Modifier.fillMaxWidth(
 }
 
 @Composable
-private fun ColumnScope.SearchBatteries(added: Set<String>, onBack: () -> Unit, onPick: (Battery) -> Unit) {
+private fun ColumnScope.SearchBatteries(added: Set<String>, onBack: () -> Unit, onCheck: (FoundBattery) -> Unit, onPick: (Battery) -> Unit) {
     val context = LocalContext.current
     var missing by remember { mutableStateOf(missingBatteryAccess(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { missing = missingBatteryAccess(context) }
@@ -164,17 +170,66 @@ private fun ColumnScope.SearchBatteries(added: Set<String>, onBack: () -> Unit, 
             PrimaryButton("Allow access", { ask.launch(missing.toTypedArray()) })
             return@Card
         }
-        Text(blocked ?: "Close the JK app on the phone first, because a connected battery does not show here. No pairing or PIN is needed.", style = label(18.sp, color = if (blocked == null) Palette.Muted else Palette.Amber))
+        Text(blocked ?: "Close the JK app on the phone first, because a connected battery does not show here. No pairing or PIN is needed. Not sure what a device is? Press Check.", style = label(18.sp, color = if (blocked == null) Palette.Muted else Palette.Amber))
         Spacer(Modifier.height(12.dp))
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (device in found.filter { it.address !in added }) {
-                HeaderButton(if (device.likely) "${device.name}  ·  looks like a JK BMS" else device.name, Modifier.fillMaxWidth().height(60.dp)) {
-                    onPick(Battery(device.address, Battery.cleanName(device.name).ifEmpty { "Battery" }))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeaderButton(if (device.likely) "${device.name}  ·  looks like a JK BMS" else device.name, Modifier.weight(1f).height(60.dp)) {
+                        onPick(Battery(device.address, Battery.cleanName(device.name).ifEmpty { "Battery" }))
+                    }
+                    HeaderButton("Check", Modifier.height(60.dp)) { onCheck(device) }
                 }
             }
         }
     }
     Row { HeaderButton("Cancel", Modifier.height(56.dp), onBack) }
+}
+
+/** What a nearby device is, for one that will not connect as a battery. */
+@Composable
+private fun ColumnScope.CheckDevice(device: FoundBattery, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var attempt by remember { mutableStateOf(0) }
+    val check by produceState<DeviceCheck>(DeviceCheck.Running, attempt) {
+        value = DeviceCheck.Running
+        value = checkDevice(context, device.address)
+    }
+    Card(Modifier.fillMaxWidth().weight(1f)) {
+        Text(device.name, style = label(18.sp))
+        Column(Modifier.verticalScroll(rememberScrollState())) { CheckResult(check) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PrimaryButton("Check again", { attempt++ }, enabled = check != DeviceCheck.Running)
+        HeaderButton("Back", Modifier.height(56.dp), onBack)
+    }
+}
+
+@Composable
+private fun CheckResult(check: DeviceCheck) {
+    @Composable
+    fun Title(text: String) = Text(text, style = label(24.sp, FontWeight.SemiBold, Palette.Text), modifier = Modifier.padding(bottom = 8.dp))
+    when (check) {
+        DeviceCheck.Running -> Title("Checking. This can take half a minute")
+        is DeviceCheck.Failed -> Text(check.problem, style = label(18.sp, color = Palette.Amber))
+        is DeviceCheck.Done -> {
+            val fridge = check.fridge
+            Title(if (fridge != null) "This is a camping fridge" else check.kind.label)
+            if (fridge != null) {
+                BatteryRow("Temperature", "${fridge.current} ${fridge.unit}")
+                BatteryRow("Set to", "${fridge.target} ${fridge.unit}")
+                BatteryRow("Power", if (!fridge.on) "Off" else if (fridge.eco) "On, Eco" else "On, Max")
+                BatteryRow("Voltage at the fridge", "${one(fridge.volts)} V")
+                BatteryRow("Battery, the fridge's estimate", fridge.batteryPct?.let { "$it%" } ?: "--")
+            } else if (check.kind == DeviceKind.Fridge) {
+                Text("It has a fridge's layout, but its answer could not be read.", style = label(18.sp, color = Palette.Amber))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Bluetooth services", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+            for (line in check.services.lines()) Text(line, style = label(16.sp))
+            check.reply?.let { Text("Reply: $it", style = label(16.sp)) }
+        }
+    }
 }
 
 @Composable

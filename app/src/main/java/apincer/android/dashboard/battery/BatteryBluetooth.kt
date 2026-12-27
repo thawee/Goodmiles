@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.callbackFlow
 
 private val JK_SERVICE = bluetoothUuid(0xFFE0)
 private val JK_DATA = bluetoothUuid(0xFFE1)
-private const val WRITES = BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
+internal const val WRITES = BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
 
 /**
  * Old boards answer and listen on one FFE1 and carry an FFE2 that leads nowhere; new ones have two FFE1s, the first for

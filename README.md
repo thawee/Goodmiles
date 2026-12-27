@@ -24,6 +24,8 @@ Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally.
 
 The time left uses the average current of the last 15 minutes and counts 10 % charge as empty. If the head unit cannot hold every connection at once, the batteries are read in turn. The message layout follows [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0), software version 6.0 or newer. `tools/jk_sim.py` simulates two batteries for the emulator.
 
+For a device that is not a JK, **Check** in the search connects once, lists its Bluetooth services and says what it may be. It sends one read request, and only to a device with the layout of an Alpicool or Brass Monkey fridge, to show the temperature and supply voltage. That layout follows [BrassMonkeyFridgeMonitor](https://github.com/klightspeed/BrassMonkeyFridgeMonitor).
+
 ## Build and test
 
 ```sh
