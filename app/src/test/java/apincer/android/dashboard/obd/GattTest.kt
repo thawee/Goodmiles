@@ -1,5 +1,6 @@
 package apincer.android.dashboard.obd
 
+import apincer.android.dashboard.battery.pickJkPort
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,5 +47,16 @@ class GattTest {
     fun standardServicesAreSkipped() {
         assertNull(pickSerialPort(listOf(service(0x180F, 0x2A19 to (READ or NOTIFY)), service(0x1801, 0x2A05 to (INDICATE or WRITE)))))
         assertNull(pickSerialPort(listOf(service(0xFFF0, 0xFFF1 to NOTIFY))))
+    }
+
+    @Test
+    fun aJkBatteryIsReadThroughTheRightCharacteristic() {
+        val old = pickJkPort(listOf(service(0xFFE0, 0xFFE2 to WRITE_NO_RESPONSE, 0xFFE1 to (WRITE_NO_RESPONSE or WRITE or NOTIFY))))!!
+        assertEquals(uuid(0xFFE1), old.write.uuid)
+        assertEquals(old.write, old.notify)
+        val new = pickJkPort(listOf(service(0xFFE0, 0xFFE1 to (WRITE_NO_RESPONSE or WRITE), 0xFFE1 to (READ or NOTIFY))))!!
+        assertEquals(READ or NOTIFY, new.notify.properties)
+        assertEquals(WRITE_NO_RESPONSE or WRITE, new.write.properties)
+        assertNull(pickJkPort(listOf(service(0xFFF0, 0xFFF1 to NOTIFY, 0xFFF2 to WRITE))))
     }
 }

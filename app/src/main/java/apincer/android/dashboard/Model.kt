@@ -84,6 +84,8 @@ data class Snapshot(
     val alerts: Map<EngineLimit, Double> = emptyMap(),
     val ecuVoltageV: Reading<Double> = Reading.NotReported,
     val fuelRailPressureMpa: Reading<Double> = Reading.NotReported,
+    /** The first warning from the camping batteries, in words. It does not depend on the vehicle link. */
+    val batteryAlert: String? = null,
 )
 
 /** Ignition on with the engine off: the van then reports 100 % engine load, which is not a fault. */
@@ -262,9 +264,12 @@ private fun connectionStatus(link: Link): Status? = when (link) {
 fun faultStatus(s: Snapshot): Status? {
     // GPS speed does not need the vehicle link, so its warning stays trustworthy while the link is down.
     if (s.speedFrom == SpeedSource.Gps) s.overLimitKmh?.let { return Status("Over $it km/h", Level.Fault) }
-    connectionStatus(s.link)?.let { return it }
+    val battery = s.batteryAlert?.let { Status(it, Level.Fault) }
+    // The van is usually off when a camping battery runs low, so the battery comes before the lost link here.
+    connectionStatus(s.link)?.let { return battery ?: it }
     s.overLimitKmh?.let { return Status("Over $it km/h", Level.Fault) }
     EngineLimit.entries.firstOrNull { it in s.alerts }?.let { return Status(it.status(s.alerts.getValue(it)), Level.Fault) }
+    battery?.let { return it }
     if (s.checkEngine?.lampOn == true) return Status("Check engine", Level.Fault)
     return null
 }

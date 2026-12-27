@@ -1,6 +1,6 @@
 # Goodmiles user guide
 
-Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.16-pilot.
+Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.17-pilot.
 
 ![Drive screen by day: coolant 88 degrees, gearbox 76 degrees, speed 82 km/h, with RPM, battery, economy and load below](img/day.png)
 
@@ -108,6 +108,18 @@ Tap **Update mileage** first, then **Done** beside the item. Done saves today's 
 In Settings, Export backup saves your vehicles, schedules, services and fill-ups to a file. Keep a copy off the head unit. Uninstalling Goodmiles deletes its records.
 
 ![Maintenance list with progress bars and Done buttons](img/maint.png)
+
+## Watch your camping batteries
+
+For batteries with a JK BMS. Goodmiles only reads them and never changes a setting.
+
+![Batteries screen: air con 68% with about 8 hours left, fridge 81% with about 21 hours left](img/batteries.png)
+
+1. **Close the JK app** on your phone. A battery usually talks to one device at a time.
+2. **Tap Batteries, then Add battery.** Allow the access Android asks for, and pick your battery. It needs no pairing.
+3. **Name it and set the low-charge limit.** The warning shows over the map and in Femto's Camp screen.
+
+To use the JK app again, tap Pause for the phone app. Goodmiles connects again after 15 minutes. The time left is an estimate from the last 15 minutes of use. **Warnings work only while the head unit is on.**
 
 ## Before a long trip, and when the engine light is on
 

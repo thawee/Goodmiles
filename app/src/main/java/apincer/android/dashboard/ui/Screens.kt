@@ -86,6 +86,7 @@ import apincer.android.dashboard.altitudeText
 import apincer.android.dashboard.boostKpa
 import apincer.android.dashboard.ThemeMode
 import apincer.android.dashboard.averageText
+import apincer.android.dashboard.battery.Batteries
 import apincer.android.dashboard.distanceSinceRefuel
 import apincer.android.dashboard.distanceText
 import apincer.android.dashboard.timeText
@@ -101,6 +102,7 @@ enum class Screen(val title: String, val lockedWhileMoving: Boolean, val icon: I
     Engine("Engine details", true, R.drawable.ic_engine),
     Fuel("Trip & fuel", true, R.drawable.ic_fuel),
     Maint("Maintenance", true, R.drawable.ic_wrench),
+    Batteries("Batteries", true, R.drawable.ic_battery),
     RoadTrip("Pre-trip", true, R.drawable.ic_wrench),
     Settings("Settings", true, R.drawable.ic_sliders),
     Connection("Connection details", true),
@@ -153,6 +155,7 @@ fun App(
                         Screen.Engine -> Engine(snapshot)
                         Screen.Fuel -> Fuel(snapshot, addingFillUp, { addingFillUp = it }, fillUpDraft, { fillUpDraft = it })
                         Screen.Maint -> Maintenance(snapshot)
+                        Screen.Batteries -> BatteryScreen()
                         Screen.RoadTrip -> RoadTripChecklist()
                         Screen.Settings -> SettingsScreen(snapshot, stripPlace, speedWarning, speedSource, overlayAllowed, onScreen, onStripPlace, onSpeedWarning, onSpeedSource, onChooseCar, onOverlaySettings)
                         Screen.Connection -> ConnectionScreen()
@@ -363,11 +366,15 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
         }
     } else {
         val due = serviceStatus(s)
+        val batteries by Batteries.views.collectAsStateWithLifecycle()
         val update by Updates.state.collectAsStateWithLifecycle()
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Maint, Screen.RoadTrip, Screen.Settings)) {
+            for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Batteries, Screen.Maint, Screen.RoadTrip, Screen.Settings)) {
                 NavButton(target.title.removeSuffix(" details"), target.icon, when (target) {
                     Screen.Maint -> due
+                    Screen.Batteries -> batteries.mapNotNull { it.status?.chargePct }.takeIf { it.isNotEmpty() }?.let { charges ->
+                        Status(charges.joinToString(" · ") { "$it%" }, if (batteries.any { it.warning != null }) Level.Notice else Level.Quiet)
+                    }
                     Screen.Settings -> Status("Update", Level.Quiet).takeIf { update is UpdateState.Available || update is UpdateState.Ready }
                     else -> null
                 }) { onScreen(target) }

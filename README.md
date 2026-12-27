@@ -18,6 +18,12 @@ Install this Goodmiles build and enable **Goodmiles** under **Settings → Panel
 
 Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
 
+## Camping batteries
+
+**Batteries** reads camping batteries that have a JK (Jikong) BMS over Bluetooth: charge, time left, power, voltage, temperature and faults. It sends only the two read requests and never changes a setting. Press **Add battery** with the JK app closed on the phone, since a battery usually talks to one device at a time; **Pause for the phone app** frees it for 15 minutes. Low charge, heat and BMS faults show over the map while the head unit is on. Femto's Camp screen shows the same batteries.
+
+The time left uses the average current of the last 15 minutes and counts 10 % charge as empty. If the head unit cannot hold every connection at once, the batteries are read in turn. The message layout follows [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0), software version 6.0 or newer. `tools/jk_sim.py` simulates two batteries for the emulator.
+
 ## Build and test
 
 ```sh

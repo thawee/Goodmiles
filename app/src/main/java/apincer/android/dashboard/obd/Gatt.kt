@@ -20,13 +20,13 @@ data class GattCharacteristicInfo(val uuid: UUID, val properties: Int)
 data class GattServiceInfo(val uuid: UUID, val characteristics: List<GattCharacteristicInfo>)
 data class SerialPort(val service: UUID, val notify: GattCharacteristicInfo, val write: GattCharacteristicInfo)
 
-private fun sig(short: Int) = UUID.fromString("%08X-0000-1000-8000-00805F9B34FB".format(short))
+fun bluetoothUuid(short: Int): UUID = UUID.fromString("%08X-0000-1000-8000-00805F9B34FB".format(short))
 
 /** Serial services of common BLE ELM327 adapters, tried before any other service. */
-private val KNOWN = listOf(sig(0xFFF0), sig(0xFFE0), UUID.fromString("E7810A71-73AE-499D-8C15-FAA9AEF0C3F2"))
+private val KNOWN = listOf(bluetoothUuid(0xFFF0), bluetoothUuid(0xFFE0), UUID.fromString("E7810A71-73AE-499D-8C15-FAA9AEF0C3F2"))
 
 /** Generic access, generic attribute, device information and battery: never the serial port. */
-private val STANDARD = setOf(sig(0x1800), sig(0x1801), sig(0x180A), sig(0x180F))
+private val STANDARD = setOf(bluetoothUuid(0x1800), bluetoothUuid(0x1801), bluetoothUuid(0x180A), bluetoothUuid(0x180F))
 
 private const val NOTIFIES = BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE
 private const val WRITES = BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
@@ -42,14 +42,18 @@ fun pickSerialPort(services: List<GattServiceInfo>): SerialPort? =
         SerialPort(s.uuid, notify, write)
     }
 
-private val CCCD = sig(0x2902)
+private val CCCD = bluetoothUuid(0x2902)
 
 /**
  * A Bluetooth Low Energy adapter. GATT runs one operation at a time, so each step waits for its callback before the
  * next. The client is always closed, not only disconnected, because a leaked client makes later connections fail.
  */
 @SuppressLint("MissingPermission")
-class GattTransport(private val context: Context, private val device: BluetoothDevice) : Transport {
+class GattTransport(
+    private val context: Context,
+    private val device: BluetoothDevice,
+    private val pick: (List<GattServiceInfo>) -> SerialPort? = ::pickSerialPort,
+) : Transport {
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     /** The status of the operation in progress. */
     private val done = Channel<Int>(Channel.UNLIMITED)
@@ -95,10 +99,12 @@ class GattTransport(private val context: Context, private val device: BluetoothD
         if (!g.discoverServices()) throw IOException("Bluetooth could not list the adapter's services")
         await("list its services", STEP_MS)
         val services = g.services.map { s -> GattServiceInfo(s.uuid, s.characteristics.map { GattCharacteristicInfo(it.uuid, it.properties) }) }
-        val port = pickSerialPort(services) ?: throw IOException("The adapter offers no serial service: ${services.joinToString { it.uuid.toString() }}")
+        val port = pick(services) ?: throw IOException("The adapter offers no serial service: ${services.joinToString { it.uuid.toString() }}")
         val service = g.getService(port.service)
-        val notifier = service.getCharacteristic(port.notify.uuid)
-        writer = service.getCharacteristic(port.write.uuid)
+        // By properties too, because a JK battery board gives two characteristics the same UUID.
+        fun find(c: GattCharacteristicInfo) = service.characteristics.first { it.uuid == c.uuid && it.properties == c.properties }
+        val notifier = find(port.notify)
+        writer = find(port.write)
         writer.writeType = if (port.write.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) {
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         } else {
