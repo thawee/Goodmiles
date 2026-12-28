@@ -52,7 +52,6 @@ private val CCCD = bluetoothUuid(0x2902)
 class GattTransport(
     private val context: Context,
     private val device: BluetoothDevice,
-    private val pick: (List<GattServiceInfo>) -> SerialPort? = ::pickSerialPort,
 ) : Transport {
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     /** The status of the operation in progress. */
@@ -99,9 +98,9 @@ class GattTransport(
         if (!g.discoverServices()) throw IOException("Bluetooth could not list the adapter's services")
         await("list its services", STEP_MS)
         val services = g.services.map { s -> GattServiceInfo(s.uuid, s.characteristics.map { GattCharacteristicInfo(it.uuid, it.properties) }) }
-        val port = pick(services) ?: throw IOException("The adapter offers no serial service: ${services.joinToString { it.uuid.toString() }}")
+        val port = pickSerialPort(services) ?: throw IOException("The adapter offers no serial service: ${services.joinToString { it.uuid.toString() }}")
         val service = g.getService(port.service)
-        // By properties too, because a JK battery board gives two characteristics the same UUID.
+        // By properties too, because a device can give two characteristics the same UUID.
         fun find(c: GattCharacteristicInfo) = service.characteristics.first { it.uuid == c.uuid && it.properties == c.properties }
         val notifier = find(port.notify)
         writer = find(port.write)

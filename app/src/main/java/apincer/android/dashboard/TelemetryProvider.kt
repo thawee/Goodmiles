@@ -7,14 +7,9 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.SystemClock
 import androidx.core.net.toUri
-import java.util.Locale
-import kotlin.math.roundToInt
-import apincer.android.dashboard.battery.Batteries
-import apincer.android.dashboard.battery.BatteryView
-import apincer.android.dashboard.battery.TimeLeft
 import apincer.android.dashboard.obd.snapshot
 
-/** Read-only v1 snapshot and camping batteries for the launcher. Reading this provider never starts a connection. */
+/** Read-only v1 snapshot for the launcher. Reading this provider never starts a connection. */
 class TelemetryProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
@@ -26,7 +21,6 @@ class TelemetryProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         if (callingPackage !in launcherPackages) throw SecurityException("Femto access only")
-        if (uri == batteriesUri) return batteries()
         require(uri == snapshotUri) { "Unknown telemetry URI" }
 
         val snapshot = Dashboard.vehicle.value?.snapshot(SystemClock.elapsedRealtime())
@@ -41,17 +35,6 @@ class TelemetryProvider : ContentProvider() {
             newRow().add(connection).add(snapshot?.coolantC.readingValue()).add(null)
         }
     }
-
-    /** One row for each battery the owner added. The readings are null unless `state` is `connected`. */
-    private fun batteries(): Cursor = MatrixCursor(
-        arrayOf("name", "state", "charge_pct", "power_w", "voltage_mv", "temperature_c", "cell_gap_mv", "minutes_left", "minutes_to_full", "warning", "fault"),
-    ).apply { for (view in Batteries.views.value) addRow(view.row()) }
-
-    private fun BatteryView.row(): Array<Any?> = arrayOf(
-        battery.name, link.name.lowercase(Locale.ROOT), status?.chargePct, status?.powerW?.roundToInt(), status?.voltageMv, status?.hottestC,
-        status?.cellGapMv, (time as? TimeLeft.UntilEmpty)?.minutes, (time as? TimeLeft.UntilFull)?.minutes, warning?.name?.lowercase(Locale.ROOT),
-        status?.faults?.firstOrNull { it.urgent }?.label,
-    )
 
     override fun getType(uri: Uri): String? =
         "vnd.android.cursor.item/vnd.goodmiles.telemetry".takeIf { uri == snapshotUri }
@@ -69,6 +52,5 @@ class TelemetryProvider : ContentProvider() {
     private companion object {
         val launcherPackages = setOf("io.github.seijikohara.femto", "io.github.seijikohara.femto.nightly")
         val snapshotUri = "content://apincer.android.dashboard.telemetry/v1/snapshot".toUri()
-        val batteriesUri = "content://apincer.android.dashboard.telemetry/v1/batteries".toUri()
     }
 }

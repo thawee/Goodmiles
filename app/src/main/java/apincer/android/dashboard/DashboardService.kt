@@ -37,7 +37,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import apincer.android.dashboard.battery.Batteries
 import apincer.android.dashboard.obd.ObdSession
 import apincer.android.dashboard.obd.TcpTransport
 import apincer.android.dashboard.obd.Transport
@@ -80,7 +79,6 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         savedState.performRestore(null)
         super.onCreate()
         Dashboard.load(this)
-        Batteries.load(this)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         lifecycleScope.launch {
             Dashboard.stripPlace.collect { place ->
@@ -134,8 +132,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                 val next = watch.next((readings.speedKmh as? Reading.Value)?.value?.toDouble(), setting.limit?.toDouble(), SPEED_RULE, now)
                 val limits = Dashboard.engineWarnings.value
                 val nextEngine = engine.mapValues { (limit, w) -> w.next(limit.value(readings), limits[limit]?.limit, limit.rule, now) }
-                val batteryStarted = Batteries.tick(now)
-                val started = batteryStarted || next.warning && !watch.warning || nextEngine.any { (limit, w) -> w.warning && !engine.getValue(limit).warning }
+                val started = next.warning && !watch.warning || nextEngine.any { (limit, w) -> w.warning && !engine.getValue(limit).warning }
                 if (started && Dashboard.chime.value) Chime.play()
                 watch = next
                 engine = nextEngine
@@ -148,13 +145,11 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                     alerts = nextEngine.filterValues { it.warning }.mapValues { (limit, _) -> limits.getValue(limit).value },
                     coolantRising = readings.coolantRising || coolant.rising,
                     atfRising = readings.atfRising || atf.rising,
-                    batteryAlert = Batteries.alert,
                 ))
                 delay(TICK_MS)
             }
         }
         lifecycleScope.launch { Updates.checkDaily(applicationContext) }
-        lifecycleScope.launch { Batteries.run(applicationContext) }
         lifecycleScope.launch {
             connectionTargets(Dashboard.source, ServiceLog.view.map { it.car }).collectLatest { target ->
                 Dashboard.vehicle.value = null

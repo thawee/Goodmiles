@@ -29,7 +29,7 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
 </style></head><body>
 <header class="band"><div class="in"><h1>Goodmiles user guide</h1>
-<p style="margin-left:0">Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.19-pilot.</p>
+<p style="margin-left:0">Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.20-pilot.</p>
 <img src="img/day.png" width="1280" height="648" alt="Drive screen by day: coolant 88 degrees, gearbox 76 degrees, speed 82 km/h, with RPM, battery, economy and load below"></div></header>
 <nav aria-label="Sections"><a href="#setup">Set up</a><a href="#drive">Drive</a><a href="#dial">Dial over the map</a><a href="#warnings">Warnings</a><a href="#fuel">Trip and fuel</a><a href="#service">Maintenance</a><a href="#pretrip">Pre-trip and engine</a><a href="#settings">Settings</a><a href="#problems">Problems</a></nav>
 
@@ -73,13 +73,8 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 <h3>Keep a backup</h3><p>In Settings, Export backup saves your vehicles, schedules, services and fill-ups to a file. Keep a copy off the head unit. Uninstalling Goodmiles deletes its records.</p></div>
 <img loading="lazy" src="img/maint.png" width="1280" height="648" alt="Maintenance list with progress bars and Done buttons"></div></section>
 
-<section class="band" id="batteries"><div class="two flip"><img loading="lazy" src="img/batteries.png" width="1280" height="648" alt="Batteries screen: air con 68% with about 8 hours left, fridge 81% with about 21 hours left">
-<div><h2>Watch your camping batteries</h2>
-<p style="margin-left:0">For batteries with a JK BMS. Goodmiles only reads them and never changes a setting.</p>
-<ol><li><b>Close the JK app</b> on your phone. A battery usually talks to one device at a time.</li><li><b>Tap Batteries, then Add battery or fridge.</b> Allow the access Android asks for, and pick your battery. It needs no pairing.</li><li><b>Name it and set the low-charge limit.</b> The warning shows over the map and in Femto's Camp screen.</li></ol>
-<p style="margin-left:0">To use the JK app again, tap Pause for the phone app. Goodmiles connects again after 15 minutes. <b>Warnings work only while the head unit is on.</b></p>
-<p style="margin-left:0">If a device will not connect, press Check next to it in the search. Goodmiles connects once and says what it may be. It never changes a setting.</p>
-<p style="margin-left:0"><b>To add a fridge</b> of the Alpicool or Brass Monkey type, close its app on the phone, press Check next to it, then Add this fridge. The card shows its temperature, set temperature and supply voltage. Goodmiles warns when it stays warm for 30 minutes without getting cooler, or when its supply is low. Press Edit to change this. Add each battery or fridge in only one app, Goodmiles or Femto, because it takes one connection.</p></div></div></section>
+<section class="band" id="batteries"><h2>Camping batteries and fridge</h2>
+<p style="margin-left:0">Femto Car Launcher shows these. Open its Camp screen and tap <b>Add battery or fridge</b>.</p></section>
 <section class="band" id="pretrip"><h2>Before a long trip, and when the engine light is on</h2><div class="maps bd" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))">
 <figure><img loading="lazy" src="img/pretrip.png" width="1280" height="648" alt="Pre-trip checklist"><figcaption><b>Pre-trip</b> lists tyres and spare, engine oil, coolant, brake fluid, and belts and hoses. Tick each one while parked and cold. The date is saved. It does not replace a workshop inspection.</figcaption></figure>
 <figure><img loading="lazy" src="img/engine.png" width="1280" height="648" alt="Engine details with the check engine lamp and stored codes"><figcaption><b>Engine</b> shows the check-engine light, its stored codes and more engine readings. Show the codes to a workshop. Goodmiles only reads them and cannot clear them.</figcaption></figure></div></section>

@@ -20,11 +20,7 @@ Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally.
 
 ## Camping batteries
 
-**Batteries** reads camping batteries that have a JK (Jikong) BMS over Bluetooth: charge, time left, power, voltage, temperature and faults. It sends only the two read requests and never changes a setting. Press **Add battery or fridge** with the JK app closed on the phone, since a battery usually talks to one device at a time; **Pause for the phone app** frees it for 15 minutes. Low charge, heat and BMS faults show over the map while the head unit is on. Femto's Camp screen shows the same batteries until a device is added there. Add each device in only one of the two apps, since it takes one connection.
-
-For a device that is not a JK, **Check** in the search connects once, lists its Bluetooth services and says what it may be. It sends one read request, and only to a device with the layout of an Alpicool or Brass Monkey fridge, to show the temperature and supply voltage. **Add this fridge** then keeps its card on the Batteries screen, asking for its state about every 10 seconds; no command that changes the fridge is in the app. It warns when the fridge is more than 5 °C above its set temperature and has not become cooler for 30 minutes, and when its supply stays under a limit (12.0 V at first, doubled on a 24 V supply) for a minute. That layout follows [BrassMonkeyFridgeMonitor](https://github.com/klightspeed/BrassMonkeyFridgeMonitor).
-
-The time left uses the average current of the last 15 minutes and counts 10 % charge as empty. If the head unit cannot hold every connection at once, the batteries and the fridge are read in turn. The message layout follows [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0), software version 6.0 or newer. `tools/jk_sim.py` simulates two batteries and a fridge for the emulator.
+Femto reads camping batteries and a camping fridge itself, in its Camp screen. Goodmiles does not connect to them.
 
 ## Build and test
 

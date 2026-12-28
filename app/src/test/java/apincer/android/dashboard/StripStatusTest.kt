@@ -138,13 +138,4 @@ class StripStatusTest {
         assertEquals(Reading.Missing, lost.coolantC)
         assertEquals(Reading.Missing, lost.speedKmh)
     }
-
-    /** The engine is off at camp, so the battery must show although the vehicle link is lost. */
-    @Test
-    fun aCampingBatteryShowsWithoutTheVehicleLink() {
-        val low = base.copy(batteryAlert = "Air con battery 18%")
-        assertEquals(Status("Air con battery 18%", Level.Fault), stripStatus(low))
-        assertEquals(Status("Vehicle connection lost · Air con battery 18%", Level.Fault), stripStatus(low.copy(link = Link.Lost)))
-        assertEquals("Over 100 km/h", stripStatus(low.copy(overLimitKmh = 100))?.text)
-    }
 }
