@@ -60,6 +60,8 @@ object Dashboard {
     val stripPlace = MutableStateFlow(StripPlace.TopRight)
     val stripStyle = MutableStateFlow(StripStyle.Wing)
     val stripReadings = MutableStateFlow(StripReading.defaults)
+    /** The service has put the strip on the screen. */
+    @Volatile var stripShown = false
     /** The strip steps aside while the full app is in front, since Drive shows the same readings. */
     val appInFront = MutableStateFlow(false)
     /** Android file pickers need the full screen, including the strip's usual touch area. */

@@ -87,7 +87,17 @@ fun TimeLeft?.text(): String = when (this) {
 }
 
 enum class BatteryLink(val label: String) {
-    Connecting("Connecting"), Connected("Connected"), Lost("Not connected"), Paused("Paused")
+    Connecting("Connecting"), Connected("Connected"), Lost("Not connected"), Paused("Paused");
+
+    companion object {
+        /** [tried] is true once anything, a reading or a problem, has come back. */
+        fun of(paused: Boolean, fresh: Boolean, tried: Boolean) = when {
+            paused -> Paused
+            fresh -> Connected
+            tried -> Lost
+            else -> Connecting
+        }
+    }
 }
 
 /** What is known of one battery. The service feeds it; [view] judges how fresh it is. */
@@ -116,12 +126,7 @@ data class BatteryState(
         val now = fresh(nowMs)?.takeUnless { paused }
         return BatteryView(
             battery = battery,
-            link = when {
-                paused -> BatteryLink.Paused
-                now != null -> BatteryLink.Connected
-                problem != null || status != null -> BatteryLink.Lost
-                else -> BatteryLink.Connecting
-            },
+            link = BatteryLink.of(paused, fresh = now != null, tried = problem != null || status != null),
             status = now,
             time = now?.let(use::time),
             warning = when {

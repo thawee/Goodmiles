@@ -37,13 +37,13 @@ fun pickJkPort(services: List<GattServiceInfo>): SerialPort? {
     return SerialPort(JK_SERVICE, notify, write)
 }
 
-/** A battery at a Bluetooth address, or the simulator at `host:port`. */
-fun batteryTransport(context: Context, address: String): Transport {
+/** A battery or the fridge, found by [pick], at a Bluetooth address, or the simulator at `host:port`. */
+fun batteryTransport(context: Context, address: String, pick: (List<GattServiceInfo>) -> SerialPort? = ::pickJkPort): Transport {
     Source.network(address)?.takeIf { Source.bluetooth(address, "") == null }?.let { return TcpTransport(it.host, it.port) }
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BatteryProblem("This head unit has no Bluetooth")
     if (missingBatteryAccess(context).isNotEmpty() && Build.VERSION.SDK_INT >= 31) throw BatteryProblem("Bluetooth access is not allowed. Press Add battery to allow it.")
     if (!adapter.isEnabled) throw BatteryProblem("Bluetooth is off. Turn it on in the head unit's settings.")
-    return GattTransport(context, adapter.getRemoteDevice(address), ::pickJkPort)
+    return GattTransport(context, adapter.getRemoteDevice(address), pick)
 }
 
 /** What a search still needs: Android 12 has Bluetooth permissions of its own, and earlier versions ask for location. */

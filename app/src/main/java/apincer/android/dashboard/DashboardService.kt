@@ -148,7 +148,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                     alerts = nextEngine.filterValues { it.warning }.mapValues { (limit, _) -> limits.getValue(limit).value },
                     coolantRising = readings.coolantRising || coolant.rising,
                     atfRising = readings.atfRising || atf.rising,
-                    batteryAlert = Batteries.views.value.firstNotNullOfOrNull { it.alert },
+                    batteryAlert = Batteries.alert,
                 ))
                 delay(TICK_MS)
             }
@@ -211,6 +211,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         if (gpsWatched) locationManager.removeUpdates(gpsListener)
         strip?.let { windowManager.removeView(it) }
         strip = null
+        Dashboard.stripShown = false
         super.onDestroy()
         Dashboard.vehicle.value = null
     }
@@ -277,6 +278,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         frame.visibility = if (Dashboard.appInFront.value || Dashboard.externalScreenOpen.value) View.GONE else View.VISIBLE
         windowManager.addView(frame, layoutParams(Dashboard.stripPlace.value))
         strip = frame
+        Dashboard.stripShown = true
     }
 
     /** The window covers only the block, so map controls beside it stay tappable. */

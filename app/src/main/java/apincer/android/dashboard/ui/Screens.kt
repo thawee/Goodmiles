@@ -367,13 +367,14 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
     } else {
         val due = serviceStatus(s)
         val batteries by Batteries.views.collectAsStateWithLifecycle()
+        val fridge by Batteries.fridgeView.collectAsStateWithLifecycle()
         val update by Updates.state.collectAsStateWithLifecycle()
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (target in listOf(Screen.Engine, Screen.Fuel, Screen.Batteries, Screen.Maint, Screen.RoadTrip, Screen.Settings)) {
                 NavButton(target.title.removeSuffix(" details"), target.icon, when (target) {
                     Screen.Maint -> due
-                    Screen.Batteries -> batteries.mapNotNull { it.status?.chargePct }.takeIf { it.isNotEmpty() }?.let { charges ->
-                        Status(charges.joinToString(" · ") { "$it%" }, if (batteries.any { it.warning != null }) Level.Notice else Level.Quiet)
+                    Screen.Batteries -> (batteries.mapNotNull { view -> view.status?.let { "${it.chargePct}%" } } + listOfNotNull(fridge?.reading?.let { "${it.current}°" })).takeIf { it.isNotEmpty() }?.let { parts ->
+                        Status(parts.joinToString(" · "), if (batteries.any { it.warning != null } || fridge?.warning != null) Level.Notice else Level.Quiet)
                     }
                     Screen.Settings -> Status("Update", Level.Quiet).takeIf { update is UpdateState.Available || update is UpdateState.Ready }
                     else -> null

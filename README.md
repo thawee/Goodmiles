@@ -20,11 +20,11 @@ Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally.
 
 ## Camping batteries
 
-**Batteries** reads camping batteries that have a JK (Jikong) BMS over Bluetooth: charge, time left, power, voltage, temperature and faults. It sends only the two read requests and never changes a setting. Press **Add battery** with the JK app closed on the phone, since a battery usually talks to one device at a time; **Pause for the phone app** frees it for 15 minutes. Low charge, heat and BMS faults show over the map while the head unit is on. Femto's Camp screen shows the same batteries.
+**Batteries** reads camping batteries that have a JK (Jikong) BMS over Bluetooth: charge, time left, power, voltage, temperature and faults. It sends only the two read requests and never changes a setting. Press **Add battery or fridge** with the JK app closed on the phone, since a battery usually talks to one device at a time; **Pause for the phone app** frees it for 15 minutes. Low charge, heat and BMS faults show over the map while the head unit is on. Femto's Camp screen shows the same batteries until a device is added there. Add each device in only one of the two apps, since it takes one connection.
 
-The time left uses the average current of the last 15 minutes and counts 10 % charge as empty. If the head unit cannot hold every connection at once, the batteries are read in turn. The message layout follows [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0), software version 6.0 or newer. `tools/jk_sim.py` simulates two batteries for the emulator.
+For a device that is not a JK, **Check** in the search connects once, lists its Bluetooth services and says what it may be. It sends one read request, and only to a device with the layout of an Alpicool or Brass Monkey fridge, to show the temperature and supply voltage. **Add this fridge** then keeps its card on the Batteries screen, asking for its state about every 10 seconds; no command that changes the fridge is in the app. It warns when the fridge is more than 5 °C above its set temperature and has not become cooler for 30 minutes, and when its supply stays under a limit (12.0 V at first, doubled on a 24 V supply) for a minute. That layout follows [BrassMonkeyFridgeMonitor](https://github.com/klightspeed/BrassMonkeyFridgeMonitor).
 
-For a device that is not a JK, **Check** in the search connects once, lists its Bluetooth services and says what it may be. It sends one read request, and only to a device with the layout of an Alpicool or Brass Monkey fridge, to show the temperature and supply voltage. That layout follows [BrassMonkeyFridgeMonitor](https://github.com/klightspeed/BrassMonkeyFridgeMonitor).
+The time left uses the average current of the last 15 minutes and counts 10 % charge as empty. If the head unit cannot hold every connection at once, the batteries and the fridge are read in turn. The message layout follows [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0), software version 6.0 or newer. `tools/jk_sim.py` simulates two batteries and a fridge for the emulator.
 
 ## Build and test
 
@@ -106,6 +106,8 @@ Settings, Screen colours has `Automatic`, `Day` and `Night`. Automatic is light 
 `Add fill-up` is on Drive while parked, and in `Trip & fuel`. The odometer is suggested from the last entry plus the distance driven with the app since, so check it against the van's dashboard. Key in the baht paid: the litres are worked out from the last price per litre, and can be replaced by the receipt's. An unfinished form comes back after the ignition is switched off, while the app keeps running. `Edit` corrects a saved fill-up, and the van's mileage with it when that was the same reading.
 
 In Maintenance, a bar shows how much of each service interval is used. `Done` saves the service at today's date and the last entered mileage, after asking.
+
+A launcher can start only the strip with the action `apincer.android.dashboard.action.SHOW_STRIP`. If the strip already shows, or Goodmiles may not draw over other apps, the full app opens instead.
 
 The strip hides while the dashboard app is in front, because Drive shows the same readings. It returns when you press `Strip mode` or switch apps.
 

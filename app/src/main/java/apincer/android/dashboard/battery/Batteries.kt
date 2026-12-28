@@ -10,13 +10,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
-/** The owner's camping batteries, process-wide like [apincer.android.dashboard.Dashboard]. The service runs and ticks it. */
+/** The owner's camping batteries and fridge, process-wide like [apincer.android.dashboard.Dashboard]. The service runs and ticks it. */
 object Batteries {
     val list = MutableStateFlow<List<Battery>>(emptyList())
     /** On the boot clock. Not kept across a restart, so a forgotten pause cannot silence the warnings for long. */
     val pausedUntilMs = MutableStateFlow<Long?>(null)
     /** What the screens show, rebuilt on each tick. */
     val views = MutableStateFlow<List<BatteryView>>(emptyList())
+    val fridge = MutableStateFlow<Fridge?>(null)
+    val fridgeView = MutableStateFlow<FridgeView?>(null)
+    private val fridgeState = MutableStateFlow(FridgeState())
     private val states = MutableStateFlow<Map<String, BatteryState>>(emptyMap())
     private var loaded = false
 
@@ -24,6 +27,18 @@ object Batteries {
         if (loaded) return
         loaded = true
         list.value = Battery.parse(prefs(context).getString(LIST, null))
+        fridge.value = Fridge.parse(prefs(context).getString(FRIDGE, null))
+    }
+
+    /** What to show over the map, or null. */
+    val alert: String? get() = views.value.firstNotNullOfOrNull { it.alert } ?: fridgeView.value?.alert
+
+    /** Saves the fridge, or forgets it. One that was first added as a battery stops being one. */
+    fun changeFridge(context: Context, to: Fridge?) {
+        if (to?.address != fridge.value?.address) fridgeState.value = FridgeState()
+        fridge.value = to
+        prefs(context).edit().putString(FRIDGE, to?.saved()).apply()
+        change(context) { list -> list.filter { it.address != to?.address } }
     }
 
     fun change(context: Context, by: (List<Battery>) -> List<Battery>) {
@@ -43,13 +58,13 @@ object Batteries {
         show(SystemClock.elapsedRealtime())
     }
 
-    /** Follows the batteries until cancelled. A new name or limit does not disturb the connections. */
+    /** Follows the batteries and the fridge until cancelled. A new name or limit does not disturb the connections. */
     suspend fun run(context: Context) {
-        combine(list.map { l -> l.map { it.address } }, pausedUntilMs.map { it != null }, ::Pair).distinctUntilChanged().collectLatest { (addresses, paused) ->
-            if (paused || addresses.isEmpty()) return@collectLatest
+        combine(list.map { l -> l.map { it.address } }, fridge.map { it?.address }, pausedUntilMs.map { it != null }, ::Triple).distinctUntilChanged().collectLatest { (addresses, fridgeAt, paused) ->
+            if (paused || addresses.isEmpty() && fridgeAt == null) return@collectLatest
             BatteryMonitor(
                 addresses,
-                connect = { batteryTransport(context, it) },
+                connect = { batteryTransport(context, it, if (it == fridgeAt) ::pickFridgePort else ::pickJkPort) },
                 received = { address, reply ->
                     when (reply) {
                         is JkReply.Status -> on(address) { received(reply.value, SystemClock.elapsedRealtime()) }
@@ -59,9 +74,11 @@ object Batteries {
                 },
                 failed = { address, problem ->
                     // The address stays out of the log, which the owner may pass on.
-                    Log.i("Battery", "${addresses.indexOf(address) + 1}: $problem")
-                    on(address) { copy(problem = problem) }
+                    Log.i("Battery", "${if (address == fridgeAt) "Fridge" else addresses.indexOf(address) + 1}: $problem")
+                    if (address == fridgeAt) fridgeState.update { it.copy(problem = problem) } else on(address) { copy(problem = problem) }
                 },
+                fridge = fridgeAt,
+                fridgeRead = { r -> fridgeState.update { it.received(r, SystemClock.elapsedRealtime()) } },
             ).run()
         }
     }
@@ -73,17 +90,22 @@ object Batteries {
     fun tick(nowMs: Long): Boolean {
         pausedUntilMs.value?.let { if (nowMs >= it) pausedUntilMs.value = null }
         val before = views.value.filter { it.warning != null }.associate { it.battery.address to it.warning }
+        val fridgeBefore = fridgeView.value?.warning
+        fridge.value?.let { f -> fridgeState.update { it.watched(f, nowMs) } }
         for (b in list.value) on(b.address) { watched(b.limit, nowMs) }
         show(nowMs)
-        return views.value.any { it.warning != null && before[it.battery.address] != it.warning }
+        return views.value.any { it.warning != null && before[it.battery.address] != it.warning } ||
+            fridgeView.value?.warning.let { it != null && it != fridgeBefore }
     }
 
     fun show(nowMs: Long) {
         val paused = pausedUntilMs.value != null
         views.value = list.value.map { (states.value[it.address] ?: BatteryState()).view(it, paused, nowMs) }
+        fridgeView.value = fridge.value?.let { fridgeState.value.view(it, paused, nowMs) }
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("batteries", Context.MODE_PRIVATE)
     private const val LIST = "list"
+    private const val FRIDGE = "fridge"
     const val PAUSE_MS = 15 * 60_000L
 }

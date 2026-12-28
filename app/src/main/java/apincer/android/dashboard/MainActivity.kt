@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import apincer.android.dashboard.battery.Batteries
 import apincer.android.dashboard.battery.Battery
+import apincer.android.dashboard.battery.Fridge
 import apincer.android.dashboard.ui.App
 import apincer.android.dashboard.ui.Palette
 import apincer.android.dashboard.ui.Screen
@@ -107,6 +108,10 @@ class MainActivity : ComponentActivity() {
         // Debug builds only, since any app can send it. Simulated batteries from tools/jk_sim.py: `10.0.2.2:36000=Air con,10.0.2.2:36001=Fridge`, or `none`.
         intent.getStringExtra("batteries")?.takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }?.let { v ->
             Batteries.change(this) { v.split(',').mapNotNull { part -> part.split('=').takeIf { it.size == 2 && Source.network(it[0]) != null }?.let { (at, name) -> Battery(at, name) } } }
+        }
+        // The simulated fridge, `10.0.2.2:36002`, or `none`. Debug builds only as well.
+        intent.getStringExtra("fridge")?.takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }?.let { v ->
+            Batteries.changeFridge(this, Fridge(v).takeIf { Source.network(v) != null })
         }
         // A GPS speed for screen checks. It goes stale like a real fix, so send it about once a second.
         intent.getStringExtra("gps")?.toDoubleOrNull()?.let { Dashboard.gps.value = GpsFix(it, SystemClock.elapsedRealtime()) }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two simulated camping batteries with a JK BMS, for development, sending the messages a real board sends.
+"""Two simulated camping batteries with a JK BMS, and a camping fridge on port 36002, for development, sending the messages a real board sends.
 
     python3 tools/jk_sim.py                 # air con battery on port 36000 (new layout), fridge battery on 36001 (old layout)
     python3 tools/jk_sim.py --low           # the air con battery at 18 %, under the default warning limit
@@ -7,10 +7,12 @@
     python3 tools/jk_sim.py --fault         # the fridge battery reports a cell voltage too low
     python3 tools/jk_sim.py --one-at-a-time # refuses a second connection, as a head unit with too few Bluetooth links would
 
+    python3 tools/jk_sim.py --fridge-low    # the fridge on an 11.6 V supply, under the default limit
+
 On the Android emulator, in a debug build:
 
     adb shell am start -n apincer.android.dashboard/.MainActivity --es screen Batteries \\
-        --es batteries "'10.0.2.2:36000=Air con,10.0.2.2:36001=Fridge'"
+        --es batteries "'10.0.2.2:36000=Air con,10.0.2.2:36001=Fridge'" --es fridge 10.0.2.2:36002
 """
 
 import argparse
@@ -108,6 +110,23 @@ def handler(pack, single):
     return Board
 
 
+class FridgeLink(socketserver.BaseRequestHandler):
+    """Answers the state request like an Alpicool fridge, and refuses anything that would change a setting."""
+    volts = 12.7
+
+    def handle(self):
+        while got := self.request.recv(64):
+            assert got == bytes.fromhex("FEFE03010200"), f"not the state request: {got.hex()}"
+            data = bytearray(18)
+            data[1], data[2], data[4], data[14], data[15] = 1, 1, 4, 5, 90
+            data[16], data[17] = divmod(round(self.volts * 10), 10)
+            reply = bytes.fromhex("FEFE1501") + data
+            reply += struct.pack(">H", sum(reply) & 0xFFFF)
+            # In two pieces, as Bluetooth delivers it.
+            self.request.sendall(reply[:20])
+            self.request.sendall(reply[20:])
+
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -115,7 +134,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("--low", "--charging", "--fault", "--one-at-a-time"):
+    for flag in ("--low", "--charging", "--fault", "--one-at-a-time", "--fridge-low"):
         p.add_argument(flag, action="store_true")
     a = p.parse_args()
     aircon = Pack(8, 314, 18 if a.low else 68, 40 if a.charging else -23, wide=True, celsius=31)
@@ -123,5 +142,8 @@ if __name__ == "__main__":
     for port, pack in ((36000, aircon), (36001, fridge)):
         server = Server(("127.0.0.1", port), handler(pack, a.one_at_a_time))
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    print("Batteries on ports 36000 and 36001", flush=True)
+    if a.fridge_low:
+        FridgeLink.volts = 11.6
+    threading.Thread(target=Server(("127.0.0.1", 36002), FridgeLink).serve_forever, daemon=True).start()
+    print("Batteries on ports 36000 and 36001, fridge on 36002", flush=True)
     threading.Event().wait()
