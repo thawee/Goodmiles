@@ -66,6 +66,29 @@ class PhoneShareTest {
     }
 
     @Test
+    fun aNonCopyableFileUsesSizeWithoutReadingItsBytesOnTheIndexPage() {
+        var bytesReads = 0
+        val lazyShare = PhoneShare(
+            InetAddress.getByName("127.0.0.1"),
+            listOf(
+                SharedFile("drive.csv", "Drive log", "drive.csv", "text/csv", false, size = { 2048L }) {
+                    bytesReads++
+                    "time,rpm\n".toByteArray()
+                },
+            ),
+        )
+        try {
+            val html = get(lazyShare.url).inputStream.reader().readText()
+            assertTrue("2 KB" in html && "href=\"drive.csv\"" in html)
+            assertEquals(0, bytesReads)
+            assertEquals("time,rpm\n", get(lazyShare.url + "drive.csv").inputStream.reader().readText())
+            assertEquals(1, bytesReads)
+        } finally {
+            lazyShare.close()
+        }
+    }
+
+    @Test
     fun closingStopsIt() {
         share.close()
         assertThrows(ConnectException::class.java) { get(share.url).responseCode }

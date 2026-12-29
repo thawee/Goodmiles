@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /** UI.md's Send to phone. It stays useful with the engine off or in Demo, so it does not depend on the vehicle link. */
 @Composable
@@ -62,7 +67,9 @@ internal fun SendToPhone() {
 @Composable
 private fun PhoneShareDialog(onClose: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var share by remember { mutableStateOf<PhoneShare?>(null) }
+    var starting by remember { mutableStateOf(true) }
     var seen by remember { mutableStateOf<String?>(null) }
     // Served only while this dialog is on screen. Driving off closes the screen, and so the dialog. Coming back from
     // Android's Wi-Fi settings starts again on the new network.
@@ -72,18 +79,45 @@ private fun PhoneShareDialog(onClose: () -> Unit) {
             SharedFile("test.txt", "Test results", "goodmiles-probe-${LocalDate.now()}.txt", "text/plain; charset=utf-8", true) {
                 ProbeResults.text.value.ifEmpty { null }?.toByteArray()
             },
-            SharedFile("drive.csv", "Drive log", "goodmiles-drive-${LocalDate.now()}-$version.csv", "text/csv; charset=utf-8", false) {
+            SharedFile(
+                "drive.csv", "Drive log", "goodmiles-drive-${LocalDate.now()}-$version.csv", "text/csv; charset=utf-8", false,
+                size = DriveRecording::sizeBytes,
+            ) {
                 runBlocking { DriveRecording.bytes() }
             },
         )
-        val server = localAddress()?.let { address ->
-            runCatching { PhoneShare(address, files) { seen = it?.let { title -> "$title sent." } ?: "Opened on your phone." } }.getOrNull()
-        }
+        val active = AtomicBoolean(true)
+        var started: PhoneShare? = null
         seen = null
-        share = server
+        starting = true
+        val job = scope.launch {
+            val server = withContext(Dispatchers.IO) {
+                localAddress()?.let { address ->
+                    runCatching {
+                        PhoneShare(address, files) { title ->
+                            scope.launch(Dispatchers.Main) {
+                                seen = title?.let { "$it sent." } ?: "Opened on your phone."
+                            }
+                        }
+                    }.getOrNull()
+                }?.also { created ->
+                    if (!active.get()) created.close()
+                }
+            }
+            if (!active.get()) {
+                server?.close()
+            } else {
+                started = server
+                share = server
+                starting = false
+            }
+        }
         onStopOrDispose {
-            server?.close()
+            active.set(false)
+            started?.close()
+            started = null
             share = null
+            job.cancel()
         }
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -94,7 +128,9 @@ private fun PhoneShareDialog(onClose: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("Send to phone", style = label(22.sp, FontWeight.SemiBold, Palette.Text))
                     Spacer(Modifier.height(12.dp))
-                    if (url == null) {
+                    if (starting) {
+                        Text("Starting local page…", style = label(18.sp, color = Palette.Text))
+                    } else if (url == null) {
                         Text("Connect this head unit to your phone's hotspot first, or to the Wi-Fi your phone uses.", style = label(18.sp, color = Palette.Text))
                     } else {
                         Text("Scan the code with your phone's camera. The phone and this head unit must share the same hotspot or Wi-Fi.", style = label(18.sp, color = Palette.Text))
@@ -106,7 +142,7 @@ private fun PhoneShareDialog(onClose: () -> Unit) {
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PrimaryButton("Done", onClose)
-                        if (url == null) PrimaryButton("Wi-Fi settings", {
+                        if (!starting && url == null) PrimaryButton("Wi-Fi settings", {
                             Dashboard.externalScreenOpen.value = true
                             runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }.onFailure { Dashboard.externalScreenOpen.value = false }
                         })

@@ -48,6 +48,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -81,18 +82,18 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         Dashboard.load(this)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         lifecycleScope.launch {
-            Dashboard.stripPlace.collect { place ->
+            Dashboard.stripPlace.drop(1).collect { place ->
                 Dashboard.saveStripPlace(this@DashboardService, place)
                 strip?.let { windowManager.updateViewLayout(it, layoutParams(place)) }
             }
         }
-        lifecycleScope.launch { Dashboard.stripStyle.collect { Dashboard.saveStripStyle(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.stripReadings.collect { Dashboard.saveStripReadings(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.speedWarning.collect { Dashboard.saveSpeedWarning(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.engineWarnings.collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.chime.collect { Dashboard.saveChime(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.speedSource.collect { Dashboard.saveSpeedSource(this@DashboardService, it) } }
-        lifecycleScope.launch { Dashboard.themeMode.collect { Dashboard.saveThemeMode(this@DashboardService, it); Dashboard.refreshDay() } }
+        lifecycleScope.launch { Dashboard.stripStyle.drop(1).collect { Dashboard.saveStripStyle(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.stripReadings.drop(1).collect { Dashboard.saveStripReadings(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.speedWarning.drop(1).collect { Dashboard.saveSpeedWarning(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.engineWarnings.drop(1).collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.chime.drop(1).collect { Dashboard.saveChime(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.speedSource.drop(1).collect { Dashboard.saveSpeedSource(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.themeMode.drop(1).collect { Dashboard.saveThemeMode(this@DashboardService, it); Dashboard.refreshDay() } }
         lifecycleScope.launch { Dashboard.day.collect { Palette.day = it } }
         lifecycleScope.launch { while (true) { delay(DAY_CHECK_MS); Dashboard.refreshDay() } }
         // The head unit loses power with the ignition, so the trip is saved as it goes.

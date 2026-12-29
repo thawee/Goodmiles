@@ -510,6 +510,15 @@ class SessionTest {
     }
 
     @Test
+    fun aRejectedAtfHeaderDoesNotSend21A0OnTheBroadcastHeader() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATSH7E1") "?" else h1(it) }
+        gearbox { adapter }
+        advanceTimeBy(25_000); runCurrent()
+        assertTrue("ATSH7E1" in adapter.sent)
+        assertTrue("21A0" !in adapter.sent)
+    }
+
+    @Test
     fun aSlowGearboxLeavesSpeedFresh() = runTest {
         val adapter = FakeAdapter(backgroundScope, replyMs = { if (it == "21A0") 1_800 else 20 }, answer = ::h1)
         val s = gearbox { adapter }

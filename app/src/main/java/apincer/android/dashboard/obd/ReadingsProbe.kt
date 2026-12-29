@@ -85,7 +85,7 @@ private fun ProbeRun.gearboxLine(): String {
  * shorter than its count, or anything else.
  */
 fun isoTpBytes(raw: String): List<Int>? {
-    val lines = raw.split('\r', '\n').map { it.trim().replace(" ", "") }.filter { it.isNotEmpty() }
+    val lines = raw.split('\r', '\n').map { it.trim().replace(" ", "").uppercase() }.filter { it.isNotEmpty() }
     fun hex(text: String) = text.takeIf { it.isNotEmpty() && it.length % 2 == 0 && it.isHex() }?.chunked(2)?.map { it.toInt(16) }
     if (lines.size == 1) return hex(lines[0])
     val count = lines.firstOrNull()?.takeIf { it.length == 3 && it.isHex() }?.toInt(16) ?: return null

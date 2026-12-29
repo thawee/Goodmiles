@@ -56,7 +56,7 @@ class GattTransport(
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     /** The status of the operation in progress. */
     private val done = Channel<Int>(Channel.UNLIMITED)
-    private var gatt: BluetoothGatt? = null
+    @Volatile private var gatt: BluetoothGatt? = null
     private lateinit var writer: BluetoothGattCharacteristic
     @Volatile private var connected = false
 
@@ -99,9 +99,11 @@ class GattTransport(
         await("list its services", STEP_MS)
         val services = g.services.map { s -> GattServiceInfo(s.uuid, s.characteristics.map { GattCharacteristicInfo(it.uuid, it.properties) }) }
         val port = pickSerialPort(services) ?: throw IOException("The adapter offers no serial service: ${services.joinToString { it.uuid.toString() }}")
-        val service = g.getService(port.service)
+        val service = g.getService(port.service) ?: throw IOException("The adapter's serial service disappeared")
         // By properties too, because a device can give two characteristics the same UUID.
-        fun find(c: GattCharacteristicInfo) = service.characteristics.first { it.uuid == c.uuid && it.properties == c.properties }
+        fun find(c: GattCharacteristicInfo) =
+            service.characteristics.firstOrNull { it.uuid == c.uuid && it.properties == c.properties }
+                ?: throw IOException("The adapter's serial characteristic disappeared")
         val notifier = find(port.notify)
         writer = find(port.write)
         writer.writeType = if (port.write.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) {

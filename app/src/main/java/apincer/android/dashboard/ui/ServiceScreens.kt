@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import apincer.android.dashboard.Dashboard
 import apincer.android.dashboard.FillUpForm
 import apincer.android.dashboard.FillUpRow
 import apincer.android.dashboard.ItemDetail
@@ -133,6 +134,40 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
     }
     var finishing by remember { mutableStateOf<ServiceItem?>(null) }
     finishing?.let { item -> DoneDialog(item, log, close = { finishing = null }) }
+    var confirmingDate by remember { mutableStateOf(false) }
+    if (log.today == null && log.car != null) {
+        val now = LocalDate.now()
+        Row(
+            Modifier.fillMaxWidth().background(Palette.Card, cardShape).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "Date needed: head-unit date (${dayText(now)}) is earlier than saved records. Calendar reminders are paused.",
+                style = label(16.sp, FontWeight.Medium, Palette.Amber),
+                modifier = Modifier.weight(1f),
+            )
+            HeaderButton("Confirm today", Modifier.height(48.dp)) { confirmingDate = true }
+        }
+    }
+    if (confirmingDate) {
+        val scope = rememberCoroutineScope()
+        val now = LocalDate.now()
+        AlertDialog(
+            onDismissRequest = { confirmingDate = false },
+            title = { Text("Confirm today is ${dayText(now)}?") },
+            text = { Text("Use this only when the head-unit clock is right after an earlier wrong date. Your service dates stay unchanged.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingDate = false
+                    scope.launch {
+                        if (ServiceLog.confirmToday(now)) Dashboard.refreshDay()
+                    }
+                }) { Text("Confirm date") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingDate = false }) { Text("Cancel") } },
+        )
+    }
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in s.service) {
             Row(

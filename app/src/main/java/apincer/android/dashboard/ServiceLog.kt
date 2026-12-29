@@ -121,6 +121,10 @@ interface ServiceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePreTripCheck(row: PreTripCheckRow)
     @Query("DELETE FROM pretrip_check WHERE carId = :carId AND item = :item") suspend fun deletePreTripCheck(carId: Long, item: String)
     @Query("DELETE FROM pretrip_check") suspend fun clearPreTripChecks()
+    @Query("UPDATE record SET savedDay = :day WHERE savedDay > :day") suspend fun clampRecordSavedDay(day: Long)
+    @Query("UPDATE odometer SET savedDay = :day WHERE savedDay > :day") suspend fun clampOdometerSavedDay(day: Long)
+    @Query("UPDATE fillup SET savedDay = :day WHERE savedDay > :day") suspend fun clampFillUpSavedDay(day: Long)
+    @Query("DELETE FROM pretrip_check WHERE epochDay > :day") suspend fun deleteFuturePreTripChecks(day: Long)
 
     @Query("SELECT * FROM odometer WHERE carId = :carId ORDER BY id DESC LIMIT 1") suspend fun currentOdometer(carId: Long): OdometerRow?
     @Query("SELECT * FROM car ORDER BY id") suspend fun currentCars(): List<CarRow>
@@ -344,6 +348,15 @@ object ServiceLog {
 
     suspend fun updateMileage(carId: Long, date: LocalDate, km: Int) = write { dao.insertOdometer(OdometerRow(carId = carId, epochDay = date.toEpochDay(), km = km)) }
 
+    /** Recovers from a wrong future RTC boot that stamped savedDay ahead of today without altering actual service dates. */
+    suspend fun confirmToday(day: LocalDate = LocalDate.now()): Boolean = write {
+        val epoch = day.toEpochDay()
+        dao.clampRecordSavedDay(epoch)
+        dao.clampOdometerSavedDay(epoch)
+        dao.clampFillUpSavedDay(epoch)
+        dao.deleteFuturePreTripChecks(epoch)
+    }
+
     suspend fun setPreTripChecked(carId: Long, item: PreTripCheck, day: LocalDate, checked: Boolean) = write {
         val today = trustedToday(LocalDate.now(), dao.currentLastSavedDay()?.let(LocalDate::ofEpochDay))
         require(today == day) { "Check the head-unit date before saving a pre-trip check" }
@@ -375,7 +388,10 @@ object ServiceLog {
 
     /** A new car with its items, or null when the write failed. */
     suspend fun addCar(): Long? = withContext(Dispatchers.IO) {
-        runCatching { db.withTransaction { dao.insertCar(CarRow.New).also { matchItems(CarRow.New.copy(id = it)) } } }.getOrNull()
+        runCatching {
+            ready.await()
+            db.withTransaction { dao.insertCar(CarRow.New).also { matchItems(CarRow.New.copy(id = it)) } }
+        }.getOrNull()
     }
 
     /** Deletes every record, item, reading and fill-up of the car explicitly, so nothing depends on the foreign-key pragma. */
@@ -414,6 +430,7 @@ object ServiceLog {
     /** False when the write failed; the caller keeps the form so nothing typed is lost. */
     private suspend fun write(block: suspend () -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
+            ready.await()
             db.withTransaction { block() }
             true
         } catch (cancel: CancellationException) {

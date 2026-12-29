@@ -111,6 +111,8 @@ class ReadingsProbeTest {
         assertEquals(GearboxTemps(31, 33), gearboxTemps(bytes))
         // The saved file indents frames; the same text parses.
         assertEquals(bytes, isoTpBytes(RUN_1_21A0.split('\r').filter { it.isNotEmpty() }.joinToString("\n") { "  $it" }))
+        // Clones that return lowercase hex still decode.
+        assertEquals(bytes, isoTpBytes(RUN_1_21A0.lowercase()))
     }
 
     @Test

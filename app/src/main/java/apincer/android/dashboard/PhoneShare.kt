@@ -14,7 +14,15 @@ import java.util.concurrent.RejectedExecutionException
 import kotlin.concurrent.thread
 
 /** One file offered to the phone. [bytes] is read when the phone asks, so the page always hands over the latest. */
-class SharedFile(val path: String, val title: String, val name: String, val type: String, val copyable: Boolean, val bytes: () -> ByteArray?)
+class SharedFile(
+    val path: String,
+    val title: String,
+    val name: String,
+    val type: String,
+    val copyable: Boolean,
+    val size: () -> Long? = { null },
+    val bytes: () -> ByteArray?,
+)
 
 /**
  * Hands the test results and the drive log to a phone on the same Wi-Fi, without a file manager or an account. It
@@ -92,9 +100,17 @@ private fun InputStream.requestHead(): String? {
 
 private fun page(files: List<SharedFile>): String {
     val parts = files.mapNotNull { f ->
-        val bytes = f.bytes() ?: return@mapNotNull null
-        val copy = if (f.copyable) "<button onclick=\"c(this)\">Copy</button><textarea readonly rows=12>${String(bytes).html()}</textarea>" else ""
-        "<section><h2>${f.title.html()}</h2><p>${(bytes.size + 1023) / 1024} KB</p><a href=\"${f.path}\">Download</a>$copy</section>"
+        val size: Long
+        val copy: String
+        if (f.copyable) {
+            val bytes = f.bytes() ?: return@mapNotNull null
+            size = bytes.size.toLong()
+            copy = "<button onclick=\"c(this)\">Copy</button><textarea readonly rows=12>${String(bytes).html()}</textarea>"
+        } else {
+            size = f.size() ?: f.bytes()?.size?.toLong() ?: return@mapNotNull null
+            copy = ""
+        }
+        "<section><h2>${f.title.html()}</h2><p>${(size + 1023) / 1024} KB</p><a href=\"${f.path}\">Download</a>$copy</section>"
     }
     // The clipboard API needs HTTPS, so Copy selects the text and uses the older command.
     return """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Goodmiles</title>

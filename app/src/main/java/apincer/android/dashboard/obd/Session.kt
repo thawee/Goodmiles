@@ -137,8 +137,11 @@ class ObdSession(
                 withContext(NonCancellable) {
                     probed(ProbeRun(at, shown(Signal.Speed, " km/h"), shown(Signal.Rpm, ""), shown(Signal.Coolant, " C"), replies, problem))
                 }
-                for (command in SETUP_COMMANDS) ask(command)
-                ask(BROADCAST_HEADER)
+                // Only restore on a healthy link; on failure or cancellation, reconnect resets the adapter and we keep the original error.
+                if (problem == null) {
+                    for (command in SETUP_COMMANDS) ask(command)
+                    ask(BROADCAST_HEADER)
+                }
             }
         }
 
@@ -156,7 +159,7 @@ class ObdSession(
         /** Asks the gearbox alone, then restores the broadcast header. Returns whether it answered. */
         suspend fun atfTurn(): Boolean {
             val raw = try {
-                if (elm.send("ATSH7E1", ECU_REPLY_MS) == null) null else elm.send(Signal.Atf.command, ECU_REPLY_MS)
+                if (ask("ATSH7E1", ECU_REPLY_MS) !is Reply.Data) null else elm.send(Signal.Atf.command, ECU_REPLY_MS)
             } finally {
                 ask(BROADCAST_HEADER)
             }

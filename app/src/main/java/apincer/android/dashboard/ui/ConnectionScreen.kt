@@ -138,8 +138,8 @@ internal fun ColumnScope.ConnectionScreen() = Row(Modifier.fillMaxWidth().weight
                 Detail("Protocol", v.protocol ?: "Not known yet")
                 Detail("Last reply from the vehicle", v.lastAnswerMs?.let { "${(now - it).coerceAtLeast(0) / 1_000} s ago" } ?: "None yet")
                 // The van's list of supported readings arrives with the first connection.
-                Detail("Not reported by this vehicle", if (v.link == Link.Connecting && v.notReported.isEmpty()) "Known once connected" else v.notReported.joinToString { it.label }.ifEmpty { "None" })
                 val known = !(v.link == Link.Connecting && v.supported.isEmpty())
+                Detail("Not reported by this vehicle", if (known) v.notReported.joinToString { it.label }.ifEmpty { "None" } else "Known once connected")
                 Detail("Supported by this vehicle", if (known) v.supported.sorted().joinToString { "%02X".format(it) }.ifEmpty { "None" } else "Known once connected")
                 Detail("Fuel economy inputs", if (known) fuelEconomyInputs(v.supported) else "Known once connected")
                 Detail("Last problem", v.problem ?: "None")

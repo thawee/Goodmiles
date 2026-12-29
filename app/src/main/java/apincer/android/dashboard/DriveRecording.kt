@@ -53,6 +53,9 @@ object DriveRecording {
         } }
     }
 
+    /** The file size without loading the CSV into memory, or null when nothing is recorded. */
+    fun sizeBytes(): Long? = file?.takeIf { it.exists() }?.length()
+
     /** The whole file for Save log, or null when there is nothing to save. */
     suspend fun bytes(): ByteArray? = withContext(Dispatchers.IO) { file?.takeIf { it.exists() }?.readBytes() }
 
