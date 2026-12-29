@@ -12,7 +12,8 @@ import android.provider.Settings
 class StripActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (opensStrip(Dashboard.stripShown, Settings.canDrawOverlays(this))) {
+        val hiddenOverLauncher = Dashboard.hideOverLauncher.value && Dashboard.launcherInFront.value
+        if (!hiddenOverLauncher && opensStrip(Dashboard.stripShown, Settings.canDrawOverlays(this))) {
             DashboardService.start(this)
         } else {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))

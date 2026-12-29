@@ -89,6 +89,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         }
         lifecycleScope.launch { Dashboard.stripStyle.drop(1).collect { Dashboard.saveStripStyle(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.stripReadings.drop(1).collect { Dashboard.saveStripReadings(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.hideOverLauncher.drop(1).collect { Dashboard.saveHideOverLauncher(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.speedWarning.drop(1).collect { Dashboard.saveSpeedWarning(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.engineWarnings.drop(1).collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.chime.drop(1).collect { Dashboard.saveChime(this@DashboardService, it) } }
@@ -192,8 +193,9 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
             }
         }
         lifecycleScope.launch {
-            combine(Dashboard.appInFront, Dashboard.externalScreenOpen) { inFront, external -> inFront || external }
-                .collect { hidden -> strip?.visibility = if (hidden) View.GONE else View.VISIBLE }
+            combine(Dashboard.appInFront, Dashboard.externalScreenOpen, Dashboard.launcherInFront, Dashboard.hideOverLauncher) { inFront, external, launcher, hide ->
+                inFront || external || (hide && launcher)
+            }.collect { hidden -> strip?.visibility = if (hidden) View.GONE else View.VISIBLE }
         }
     }
 
@@ -271,7 +273,8 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
             }
         }
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        frame.visibility = if (Dashboard.appInFront.value || Dashboard.externalScreenOpen.value) View.GONE else View.VISIBLE
+        val hidden = Dashboard.appInFront.value || Dashboard.externalScreenOpen.value || (Dashboard.hideOverLauncher.value && Dashboard.launcherInFront.value)
+        frame.visibility = if (hidden) View.GONE else View.VISIBLE
         windowManager.addView(frame, layoutParams(Dashboard.stripPlace.value))
         strip = frame
         Dashboard.stripShown = true

@@ -530,7 +530,7 @@ private fun ColumnScope.FillUpList(log: ServiceView, add: () -> Unit, edit: (Fil
 @Composable
 internal fun PageTitle(title: String, back: () -> Unit, backText: String, trailing: @Composable () -> Unit = {}) {
     if (!LocalKeyboardOpen.current) Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        HeaderButton(backText, Modifier.height(48.dp), back)
+        HeaderButton(backText, Modifier.height(48.dp), onClick = back)
         Text(title, style = label(22.sp, FontWeight.Bold, Palette.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         trailing()
     }
@@ -642,6 +642,20 @@ internal fun ColumnScope.VehicleSettings(onChooseCar: (Long) -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     Text("Fuel and gearbox decide the Maintenance items. Items with saved records always stay.", style = label(16.sp))
+    Spacer(Modifier.height(12.dp))
+    Text("Fuel tank size (for rough range)", style = label(16.sp, FontWeight.SemiBold, Palette.Text))
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val tank = car.tankLitres
+        Choice("Off", tank == null) { ServiceLog.editCar(car.id) { it.copy(tankLitres = null) } }
+        Choice("${tank ?: 75} L", tank != null) { ServiceLog.editCar(car.id) { it.copy(tankLitres = tank ?: 75) } }
+        Choice("−5", false, "Lower tank size by 5 litres") {
+            ServiceLog.editCar(car.id) { it.copy(tankLitres = ((it.tankLitres ?: 75) - 5).coerceIn(CarRow.TANK_RANGE)) }
+        }
+        Choice("+5", false, "Raise tank size by 5 litres") {
+            ServiceLog.editCar(car.id) { it.copy(tankLitres = ((it.tankLitres ?: 75) + 5).coerceIn(CarRow.TANK_RANGE)) }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     Text(
         if (car.usesThailandH1Schedule) "Service suggestions: Thailand H-1 2012–2017, A2 2.5 diesel automatic. Existing schedules and records are kept."

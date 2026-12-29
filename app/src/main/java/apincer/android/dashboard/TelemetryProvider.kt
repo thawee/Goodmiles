@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.net.toUri
 import apincer.android.dashboard.obd.snapshot
@@ -47,9 +48,19 @@ class TelemetryProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException("Read only")
 
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        if (callingPackage !in launcherPackages) throw SecurityException("Femto access only")
+        if (method == METHOD_LAUNCHER_FOREGROUND) {
+            Dashboard.launcherInFront.value = arg == "true"
+            return Bundle.EMPTY
+        }
+        return null
+    }
+
     private fun Reading<Int>?.readingValue(): Int? = (this as? Reading.Value)?.value
 
     private companion object {
+        const val METHOD_LAUNCHER_FOREGROUND = "launcher_foreground"
         val launcherPackages = setOf("io.github.seijikohara.femto", "io.github.seijikohara.femto.nightly")
         val snapshotUri = "content://apincer.android.dashboard.telemetry/v1/snapshot".toUri()
     }

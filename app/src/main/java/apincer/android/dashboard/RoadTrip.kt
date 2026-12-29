@@ -3,6 +3,7 @@ package apincer.android.dashboard
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 enum class PreTripCheck(val title: String, val detail: String) {
     Tires("Cold tires and spare", "Check cold pressures against the vehicle placard, including the spare. Inspect tread, cuts and bulges."),
@@ -39,4 +40,12 @@ fun distanceSinceRefuel(carId: Long, fillUps: List<FillUpRow>, odometer: Odomete
     val date = LocalDate.ofEpochDay(odo.epochDay)
     return RefuelDistance(odo.km - refuel.km,
         "Manual mileage as of ${dayText(date)}." + if (date < today) " Update mileage for today's distance." else " Update after driving.")
+}
+
+/** Rough remaining range from tank capacity, average fill-up economy and distance driven since the last refuel. */
+fun estimatedRangeKm(tankLitres: Int?, avgKmL: Double?, distanceSinceRefuelKm: Int?): Int? {
+    if (tankLitres == null || tankLitres !in CarRow.TANK_RANGE) return null
+    if (avgKmL == null || !avgKmL.isFinite() || avgKmL <= 0.0) return null
+    if (distanceSinceRefuelKm == null || distanceSinceRefuelKm < 0) return null
+    return (tankLitres * avgKmL - distanceSinceRefuelKm).roundToInt().coerceAtLeast(0)
 }

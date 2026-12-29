@@ -56,6 +56,7 @@ class FillUpFormTest {
     fun theLastOdometerFiguresCanBeCorrected() {
         val form = new.select(FillField.Odometer)
         assertEquals("188055", form.erase().erase().key('5').key('5').odometer)
+        assertEquals("", form.clear().odometer)
         assertEquals("188043", form.step(1).odometer)
         assertEquals("188041", form.step(-1).odometer)
     }

@@ -66,6 +66,10 @@ object Dashboard {
     val appInFront = MutableStateFlow(false)
     /** Android file pickers need the full screen, including the strip's usual touch area. */
     val externalScreenOpen = MutableStateFlow(false)
+    /** True while Femto reports its home screen is in front. */
+    val launcherInFront = MutableStateFlow(false)
+    /** Hide the floating dial while Femto is in front (Femto already shows speed and the Goodmiles card). */
+    val hideOverLauncher = MutableStateFlow(false)
     val speedWarning = MutableStateFlow(SpeedWarning())
     val engineWarnings = MutableStateFlow(EngineLimit.entries.associateWith { Threshold(false, it.default) })
     /** Plays once when any warning starts, speed or engine. */
@@ -153,6 +157,7 @@ object Dashboard {
         stripPlace.value = StripPlace.parse(p.getString(STRIP_PLACE, null))
         stripStyle.value = StripStyle.parse(p.getString(STRIP_STYLE, null))
         stripReadings.value = StripReading.parse(p.getStringSet(STRIP_READINGS, null))
+        hideOverLauncher.value = p.getBoolean(HIDE_OVER_LAUNCHER, false)
         speedWarning.value = SpeedWarning(p.getBoolean(SPEED_ON, false), p.getInt(SPEED_KMH, 100))
         engineWarnings.value = EngineLimit.entries.associateWith {
             Threshold(p.getBoolean(WARN_ON + it.name, false), p.getFloat(WARN_AT + it.name, it.default.toFloat()).toDouble())
@@ -184,6 +189,9 @@ object Dashboard {
 
     fun saveStripReadings(context: Context, readings: Set<StripReading>) =
         prefs(context).edit().putStringSet(STRIP_READINGS, readings.map { it.name }.toSet()).apply()
+
+    fun saveHideOverLauncher(context: Context, hide: Boolean) =
+        prefs(context).edit().putBoolean(HIDE_OVER_LAUNCHER, hide).apply()
 
     fun saveSpeedWarning(context: Context, w: SpeedWarning) =
         prefs(context).edit().putBoolean(SPEED_ON, w.on).putInt(SPEED_KMH, w.kmh).apply()
@@ -226,6 +234,7 @@ object Dashboard {
     private const val STRIP_PLACE = "strip_corner"
     private const val STRIP_STYLE = "strip_style"
     private const val STRIP_READINGS = "strip_readings"
+    private const val HIDE_OVER_LAUNCHER = "hide_over_launcher"
     private const val SPEED_ON = "speed_warning_on"
     private const val SPEED_KMH = "speed_warning_kmh"
     /** Named when the chime was the speed warning's alone; kept so the owner's choice survives the upgrade. */

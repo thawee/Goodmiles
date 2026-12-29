@@ -85,4 +85,13 @@ class RoadTripTest {
         assertTrue(distance(current = odo(day = today.plusDays(1))).detail.contains("future"))
         assertNull(distance(current = odo(day = today.plusDays(1))).distanceKm)
     }
+
+    @Test fun estimatedRangeUsesTankSizeEconomyAndDistanceDriven() {
+        assertEquals(510, estimatedRangeKm(75, 10.0, 240))
+        assertEquals(0, estimatedRangeKm(75, 10.0, 900))
+        assertNull(estimatedRangeKm(null, 10.0, 240))
+        assertNull(estimatedRangeKm(75, null, 240))
+        assertNull(estimatedRangeKm(75, 10.0, null))
+        assertNull(estimatedRangeKm(5, 10.0, 100))
+    }
 }

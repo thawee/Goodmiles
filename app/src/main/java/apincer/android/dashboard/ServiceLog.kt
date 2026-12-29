@@ -207,7 +207,13 @@ private val MAINTENANCE_PROFILE = object : Migration(5, 6) {
     }
 }
 
-@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class, PreTripCheckRow::class], version = 6, exportSchema = true)
+private val TANK_LITRES = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `car` ADD COLUMN `tankLitres` INTEGER")
+    }
+}
+
+@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class, PreTripCheckRow::class], version = 7, exportSchema = true)
 abstract class ServiceDb : RoomDatabase() {
     abstract fun dao(): ServiceDao
 }
@@ -254,7 +260,7 @@ object ServiceLog {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun open(context: Context, chosen: Flow<Long>) {
         if (::db.isInitialized) return
-        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE).build()
+        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE, TANK_LITRES).build()
         val now = flow { while (true) { emit(LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
         scope.launch {
             try {

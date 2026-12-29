@@ -3,6 +3,7 @@ package apincer.android.dashboard.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +42,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,7 @@ import apincer.android.dashboard.ThemeMode
 import apincer.android.dashboard.averageText
 import apincer.android.dashboard.distanceSinceRefuel
 import apincer.android.dashboard.distanceText
+import apincer.android.dashboard.estimatedRangeKm
 import apincer.android.dashboard.timeText
 import apincer.android.dashboard.engineStopped
 import apincer.android.dashboard.faultStatus
@@ -95,10 +98,11 @@ import apincer.android.dashboard.map
 import apincer.android.dashboard.serviceStatus
 import apincer.android.dashboard.text
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 enum class Screen(val title: String, val lockedWhileMoving: Boolean, val icon: Int? = null) {
     Drive("Drive", false),
-    Engine("Engine details", true, R.drawable.ic_engine),
+    Engine("Engine details", false, R.drawable.ic_engine),
     Fuel("Trip & fuel", true, R.drawable.ic_fuel),
     Maint("Maintenance", true, R.drawable.ic_wrench),
     RoadTrip("Pre-trip", true, R.drawable.ic_wrench),
@@ -194,8 +198,9 @@ private fun Header(
 }
 
 @Composable
-internal fun HeaderButton(text: String, modifier: Modifier = Modifier.fillMaxHeight(), onClick: () -> Unit) = Button(
+internal fun HeaderButton(text: String, modifier: Modifier = Modifier.fillMaxHeight(), enabled: Boolean = true, onClick: () -> Unit) = Button(
     onClick = onClick,
+    enabled = enabled,
     modifier = modifier,
     shape = RoundedCornerShape(12.dp),
     colors = ButtonDefaults.buttonColors(containerColor = Palette.CardRaised, contentColor = Palette.Text),
@@ -355,10 +360,13 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
                 Text("Trip ${trip.distanceText()}  ·  ${trip.timeText()}  ·  ${trip.averageText()} average", style = numeric(19.sp), maxLines = 1, softWrap = false)
                 Text(lock, style = label(16.sp), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp))
             }
+            // Engine details is read-only, so a driver or passenger can check boost, intake air and fault codes on the road.
+            Spacer(Modifier.width(12.dp))
+            HeaderButton("Engine", Modifier.height(52.dp)) { onScreen(Screen.Engine) }
             // Without a speed reading the app cannot see the van stop, so the owner can say so (UI.md).
             if (!s.demo && s.speedKmh !is Reading.Value) {
-                Spacer(Modifier.width(16.dp))
-                HeaderButton("Vehicle is parked", Modifier.height(52.dp), onParked)
+                Spacer(Modifier.width(12.dp))
+                HeaderButton("Vehicle is parked", Modifier.height(52.dp), onClick = onParked)
             }
         }
     } else {
@@ -502,6 +510,13 @@ private fun ColumnScope.Fuel(s: Snapshot, adding: Boolean, onAdding: (Boolean) -
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Distance since refuel: ${distance?.distanceKm?.let { "%,d km".format(Locale.US, it) } ?: "--"}", style = label(20.sp))
+                    val range = estimatedRangeKm(log.car?.tankLitres, log.economy?.average, distance?.distanceKm)
+                    if (range != null) {
+                        Text(
+                            "Estimated range: about %,d km left (%d L tank)".format(Locale.US, range, log.car!!.tankLitres!!),
+                            style = label(17.sp, FontWeight.SemiBold, Palette.Text),
+                        )
+                    }
                     Text(distance?.detail ?: "Loading vehicle mileage…", style = label(16.sp))
                 }
                 PrimaryButton("Update mileage", { updatingMileage = true }, enabled = log.car != null)
@@ -591,8 +606,10 @@ private fun ColumnScope.SettingsScreen(
     onOverlaySettings: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Card(Modifier.weight(1f).fillMaxHeight()) {
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
         // Scrolls when a larger font or density pushes the last settings past the card.
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
             VehicleSettings(onChooseCar)
             Spacer(Modifier.height(24.dp))
             Text("Vehicle connection", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
@@ -617,6 +634,16 @@ private fun ColumnScope.SettingsScreen(
             Spacer(Modifier.height(16.dp))
             StripReadingSettings(s)
             Spacer(Modifier.height(16.dp))
+            val hideOverLauncher by Dashboard.hideOverLauncher.collectAsStateWithLifecycle()
+            Text("Hide dial over Femto", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Choice("Off", !hideOverLauncher) { Dashboard.hideOverLauncher.value = false }
+                Choice("On", hideOverLauncher) { Dashboard.hideOverLauncher.value = true }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Hides the floating dial on Femto's home screen while keeping it over Google Maps and other apps.", style = label(16.sp))
+            Spacer(Modifier.height(16.dp))
             Text("Preview", style = label(16.sp))
             Spacer(Modifier.height(6.dp))
             StripPreviewFrame(s, stripPlace)
@@ -640,6 +667,18 @@ private fun ColumnScope.SettingsScreen(
             Text("Display over other apps", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
             Text(if (overlayAllowed) "Allowed. The strip is shown over the map." else "Off. The strip cannot be shown.", style = label(16.sp))
             if (!overlayAllowed) PrimaryButton("Open setting", onOverlaySettings)
+        }
+        if (scroll.canScrollBackward || scroll.canScrollForward) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val pageStep = (scroll.viewportSize * 0.8f).coerceAtLeast(240f)
+                HeaderButton("Page up", Modifier.weight(1f).height(48.dp), enabled = scroll.canScrollBackward) {
+                    scope.launch { scroll.animateScrollBy(-pageStep) }
+                }
+                HeaderButton("Page down", Modifier.weight(1f).height(48.dp), enabled = scroll.canScrollForward) {
+                    scope.launch { scroll.animateScrollBy(pageStep) }
+                }
+            }
         }
     }
     Card(Modifier.weight(0.6f).fillMaxHeight()) {

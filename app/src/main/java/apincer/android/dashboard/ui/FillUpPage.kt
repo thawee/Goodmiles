@@ -178,4 +178,13 @@ private fun Keypad(form: FillUpForm, modifier: Modifier, onForm: (FillUpForm) ->
                 )
             }
         }
+        val canClear = form.text(form.active).isNotEmpty()
+        Text(
+            "Clear",
+            style = label(18.sp, FontWeight.SemiBold, if (canClear) Palette.Text else Palette.Outline),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).background(Palette.CardRaised, cardShape)
+                .clickable(enabled = canClear, role = Role.Button) { onForm(form.clear()) }
+                .wrapContentHeight().semantics { contentDescription = "Clear the selected field" },
+        )
     }

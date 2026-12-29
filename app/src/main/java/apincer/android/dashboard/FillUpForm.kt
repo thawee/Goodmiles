@@ -61,6 +61,8 @@ data class FillUpForm(
 
     fun erase() = with(if (replace) "" else text(active).dropLast(1))
 
+    fun clear() = with("")
+
     /** An unfinished form is worth keeping until the van has been driven on: its odometer is then out of date. */
     fun stillFits(estimateKm: Int?) = suggestedKm == estimateKm
 

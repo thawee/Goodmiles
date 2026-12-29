@@ -27,6 +27,8 @@ data class CarRow(
     val protocol: String? = null,
     /** Explicitly selected service-book profile; vehicle names never confirm a market or engine. */
     val maintenanceProfile: String? = null,
+    /** Fuel tank capacity in litres, used to estimate rough remaining range from fill-up economy. */
+    val tankLitres: Int? = null,
 ) {
     /** In Maintenance order. */
     val serviceItems: List<String>
@@ -40,8 +42,9 @@ data class CarRow(
 
     companion object {
         const val NAME_LENGTH = 20
+        val TANK_RANGE = 10..300
         val New = CarRow(name = "My car", fuel = Fuel.Petrol, gearbox = Gearbox.Automatic)
-        val H1 = CarRow(name = "Hyundai H-1 2012", fuel = Fuel.Diesel, gearbox = Gearbox.Automatic)
+        val H1 = CarRow(name = "Hyundai H-1 2012", fuel = Fuel.Diesel, gearbox = Gearbox.Automatic, tankLitres = 75)
         const val H1_THAILAND_A2 = "h1-thailand-2012-2017-a2-automatic"
     }
 }
