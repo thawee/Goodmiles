@@ -29,7 +29,7 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
 </style></head><body>
 <header class="band"><div class="in"><h1>Goodmiles user guide</h1>
-<p style="margin-left:0">Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.20-pilot.</p>
+<p style="margin-left:0">Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.22-pilot.</p>
 <img src="img/day.png" width="1280" height="648" alt="Drive screen by day: coolant 88 degrees, gearbox 76 degrees, speed 82 km/h, with RPM, battery, economy and load below"></div></header>
 <nav aria-label="Sections"><a href="#setup">Set up</a><a href="#drive">Drive</a><a href="#dial">Dial over the map</a><a href="#warnings">Warnings</a><a href="#fuel">Trip and fuel</a><a href="#service">Maintenance</a><a href="#pretrip">Pre-trip and engine</a><a href="#settings">Settings</a><a href="#problems">Problems</a></nav>
 
@@ -38,17 +38,17 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 <li><b>Pair it</b> in the head unit's own Bluetooth settings. Most adapters ask for PIN 1234 or 0000.</li>
 <li><b>Open Goodmiles</b> and go to Settings, then Connection details. Choose Bluetooth and your adapter.</li>
 <li><b>Allow the dial over the map.</b> If Goodmiles says the strip is hidden, tap Open setting and turn on "Display over other apps".</li>
-<li><b>Enter your mileage.</b> In Maintenance, tap Update mileage and copy the odometer from the van's dashboard.</li></ol>
+<li><b>Enter your mileage and fuel tank size.</b> In Maintenance, tap Update mileage and copy the odometer from the van's dashboard. In Settings → Vehicle, check your fuel tank size (75 L by default for the H-1) so estimated range works after your first full fill-ups.</li></ol>
 <p>After that, Goodmiles starts with the head unit and reconnects each time you turn the ignition on.</p></div>
 <figure class="bd"><img loading="lazy" src="img/connect.png" width="1280" height="648" alt="Connection details screen with Demo, Bluetooth and Wi-Fi choices"><figcaption>Connection details. For a Wi-Fi adapter, join its Wi-Fi network first, then enter its address. Demo shows made-up values, so you can look around without a van.</figcaption></figure></div></section>
 
 <section class="band pale" id="drive"><h2>Drive: every reading keeps its place</h2>
 <div class="keys"><p><b>Speed</b>The large dial. The short line on the ring marks your speed limit setting.</p><p><b>Coolant</b>Engine temperature. A note appears when it is rising.</p><p><b>Gearbox (ATF)</b>Gearbox oil temperature. It is marked Unconfirmed, so treat it as a guide only.</p><p><b>Economy</b>Your average km/L, worked out from your fill-ups.</p><p><b>Battery</b>With the engine running, a low value can mean a charging fault.</p><p><b>Load</b>How hard the engine is working, useful on a long climb.</p></div>
-<p style="margin-top:20px"><b>Menus lock while you drive</b> and unlock about 5 seconds after you stop. While you drive, the bottom line shows your trip. If the app has no speed reading, tap Vehicle is parked to unlock the menus. Two dashes (--) mean there is no reading, never zero.</p></section>
+<p style="margin-top:20px"><b>Setup and editing menus lock while you drive</b> and unlock about 5 seconds after you stop. While you drive, the bottom line shows your trip and an <b>Engine</b> button so a passenger can open the read-only Engine view without stopping. If the app has no speed reading, tap Vehicle is parked to unlock all menus. Two dashes (--) mean there is no reading, never zero.</p></section>
 
 <section class="band" id="dial"><h2>Keep the dial over your map or video</h2>
 <p>Tap <b>Strip mode</b> to leave Goodmiles. A small dial stays on top of whatever is open. In Femto Car Launcher, tapping the Goodmiles card shows this dial first; tap the card or the dial again for the full app.</p>
-<ul><li><b>Move it:</b> drag it anywhere. It stays there after a restart.</li><li><b>Open Goodmiles:</b> tap the dial.</li><li><b>Change it:</b> in Settings, choose Dial and wing or Full circle, and which temperatures to show.</li></ul>
+<ul><li><b>Move it:</b> drag it anywhere. It stays there after a restart.</li><li><b>Open Goodmiles:</b> tap the dial.</li><li><b>Auto-hide over Femto:</b> on by default so the floating dial hides while Femto Car Launcher is in front and reappears automatically over Maps, video, or other apps. Change this anytime in Settings → Hide dial over Femto.</li><li><b>Change it:</b> in Settings, choose Dial and wing or Full circle, and which temperatures to show.</li></ul>
 <div class="maps bd"><figure><img loading="lazy" src="img/map-w1.png" width="540" height="300" alt="Light dial with a wing over a light map"><figcaption>Dial and wing, day colours</figcaption></figure><figure><img loading="lazy" src="img/map-b2.png" width="540" height="300" alt="Dark full circle dial over a dark map"><figcaption>Full circle, night colours</figcaption></figure><figure><img loading="lazy" src="img/map-b3.png" width="540" height="300" alt="Amber dial with the words Over 100 km/h"><figcaption>Amber edge during a warning</figcaption></figure></div></section>
 
 <section class="band pale" id="warnings"><div class="two"><div><h2>Amber means check this now</h2>
@@ -60,11 +60,11 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 
 <section class="band" id="fuel"><div class="two flip"><div class="bd"><img loading="lazy" src="img/fillup.png" width="1280" height="648" alt="Add fill-up form: 650 baht at 31.95 per litre gives 20.34 litres"><img loading="lazy" style="margin-top:20px" src="img/trip.png" width="1280" height="648" alt="Trip and fuel screen with trip distance, average economy and saved fill-ups"></div>
 <div><h2>Record a refill at the pump</h2>
-<ol><li>Park, then tap <b>Add fill-up</b> on Drive.</li><li><b>Check the odometer.</b> The app suggests it. Correct it with −, + or the number keys.</li><li><b>Type the baht you paid.</b> The app works out the litres from the last price.</li><li><b>Compare the litres with the receipt.</b> If they differ, tap Litres and type the receipt's figure.</li><li>Tap <b>Save fill-up</b>.</li></ol>
+<ol><li>Park, then tap <b>Add fill-up</b> on Drive.</li><li><b>Check the odometer.</b> The app suggests it. Correct it with −, + or the number keys.</li><li><b>Type the baht you paid.</b> The app works out the litres from the last price. Tap <b>Clear</b> on the keypad to wipe the active field quickly.</li><li><b>Compare the litres with the receipt.</b> If they differ, tap Litres and type the receipt's figure.</li><li>Tap <b>Save fill-up</b>.</li></ol>
 <p>Leave "Filled to full" on only if you filled the tank. The km/L needs two full fill-ups, and every refill in between must be recorded.</p>
 <div class="note"><b>How km/L is worked out:</b> distance between two full fill-ups ÷ litres added since the first one.</div>
 <h3>Correct a mistake</h3><p>Tap Edit beside the fill-up. If the ignition goes off while you are typing, tap Add fill-up again and the unfinished form is usually still there. It is lost if the head unit itself switches off.</p>
-<h3>Your trip</h3><p>Trip & fuel adds up distance, driving time and average speed. Stops do not lower the average. The trip continues after a fuel stop, and a new one starts after 4 hours without driving or when you tap Reset trip.</p></div></div></section>
+<h3>Your trip and estimated range</h3><p>Trip & fuel adds up distance, driving time and average speed. Stops do not lower the average. The trip continues after a fuel stop, and a new one starts after 4 hours without driving or when you tap Reset trip. Once you have a km/L average and a tank size in Settings → Vehicle (75 L default for the H-1), Trip & fuel also shows your estimated remaining range.</p></div></div></section>
 
 <section class="band pale" id="service"><div class="two"><div><h2>See what service is due</h2>
 <p>Each bar fills up as the service gets closer. The app goes by distance or time, whichever comes first.</p>
@@ -73,19 +73,19 @@ footer{background:var(--blue);color:#fff}footer a{color:#fff}
 <h3>Keep a backup</h3><p>In Settings, Export backup saves your vehicles, schedules, services and fill-ups to a file. Keep a copy off the head unit. Uninstalling Goodmiles deletes its records.</p></div>
 <img loading="lazy" src="img/maint.png" width="1280" height="648" alt="Maintenance list with progress bars and Done buttons"></div></section>
 
-<section class="band" id="batteries"><h2>Camping batteries and fridge</h2>
-<p style="margin-left:0">Femto Car Launcher shows these. Open its Camp screen and tap <b>Add battery or fridge</b>.</p></section>
+<section class="band" id="batteries"><h2>Road trip &amp; weekend camping with Femto Car Launcher</h2>
+<p style="margin-left:0">Goodmiles and <b>Femto Car Launcher</b> work together on the head unit: enable <b>Settings → Panels → Goodmiles</b> in Femto for live OBD status on the home screen, keep <b>Hide dial over Femto</b> on in Goodmiles so the dial appears only over maps and other apps, and use Femto's <b>Camp</b> screen (<b>Add device</b>) for camping batteries, fridges, temperature sensors, water tanks, Tonight spot weather, GPX/KML camp spots, the van leveler, and Night Clock.</p></section>
 <section class="band" id="pretrip"><h2>Before a long trip, and when the engine light is on</h2><div class="maps bd" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))">
 <figure><img loading="lazy" src="img/pretrip.png" width="1280" height="648" alt="Pre-trip checklist"><figcaption><b>Pre-trip</b> lists tyres and spare, engine oil, coolant, brake fluid, and belts and hoses. Tick each one while parked and cold. The date is saved. It does not replace a workshop inspection.</figcaption></figure>
 <figure><img loading="lazy" src="img/engine.png" width="1280" height="648" alt="Engine details with the check engine lamp and stored codes"><figcaption><b>Engine</b> shows the check-engine light, its stored codes and more engine readings. Show the codes to a workshop. Goodmiles only reads them and cannot clear them.</figcaption></figure></div></section>
 
 <section class="band pale" id="settings"><div class="two flip"><img loading="lazy" src="img/set1.png" width="1280" height="648" alt="Settings with screen colours, strip style, position and readings"><div><h2>Make it yours in Settings</h2>
-<ul><li><b>Screen colours:</b> Automatic is light from sunrise to sunset. Or choose Day or Night.</li><li><b>Strip style, position and readings:</b> how the dial over the map looks.</li><li><b>Speed and engine warnings:</b> your limits, and the chime.</li><li><b>Speed source:</b> the van or GPS. If your choice has no reading, the other is used.</li><li><b>App update:</b> tap Check for updates, download, then install. Your records stay.</li></ul></div></div></section>
+<ul><li><b>Screen colours:</b> Automatic is light from sunrise to sunset. Or choose Day or Night.</li><li><b>Strip style, position, readings and Hide dial over Femto:</b> how and when the dial over the map appears.</li><li><b>Vehicle &amp; fuel tank size:</b> your van profile, H-1 preset, and fuel tank litres for estimated range.</li><li><b>Speed and engine warnings:</b> your limits, and the chime.</li><li><b>Speed source:</b> the van or GPS. If your choice has no reading, the other is used.</li><li><b>App update:</b> tap Check for updates, download, then install. Your records stay.</li><li><b>Scrolling:</b> use Page up and Page down in Settings on large head units instead of dragging.</li></ul></div></div></section>
 
 <section class="band" id="problems"><h2>If something is wrong</h2><table class="stack"><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>
 <tr><td>Vehicle connection lost</td><td>Check that the ignition is on and the adapter is firmly plugged in. The app keeps trying to reconnect. Connection details shows the last problem.</td></tr>
 <tr><td>Readings show Demo</td><td>Open Settings, then Connection details, and choose your adapter.</td></tr>
-<tr><td>No dial over the map</td><td>Allow "Display over other apps" for Goodmiles. The dial also hides while Goodmiles itself is open.</td></tr>
+<tr><td>No dial over the map</td><td>Allow "Display over other apps" for Goodmiles. The dial also hides while Goodmiles itself is open, and while Femto Car Launcher is in front if Hide dial over Femto is turned on in Settings.</td></tr>
 <tr><td>Menus stay locked when parked</td><td>Wait about 5 seconds. With no speed reading, tap Vehicle is parked.</td></tr>
 <tr><td>km/L looks too high</td><td>A refill is probably missing. Add it with its own date and odometer.</td></tr>
 <tr><td>km/L looks too low, or odd</td><td>Check the odometer and litres of the last fill-up, then tap Edit.</td></tr>

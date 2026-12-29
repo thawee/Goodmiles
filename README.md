@@ -10,17 +10,19 @@ Live OBD supports generic engine readings through an ELM327-compatible adapter (
 
 Maintenance is real and local. Install updates over the existing app to retain data. Use Settings > Maintenance backup to export history, schedules, odometers, fill-ups and car profiles through Android's file picker, including to a USB stick. Restore previews counts and requires confirmation before replacing all maintenance data. On a head unit without Android's file picker, Export and the readings test's `Save results` save to the Download folder instead and name the file on screen, and Import says it cannot choose a file. To try this on the emulator, run `adb shell pm disable-user --user 0 com.android.documentsui`, and `adb shell pm enable com.android.documentsui` to undo it. Keep a backup before uninstalling or factory-resetting the head unit.
 
-See [H-1 setup and arrival-day checks](../docs/h1-first-drive.md).
+See [H-1 setup and arrival-day checks](docs/h1-first-drive.md).
 
 ## Femto launcher integration
 
 Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in a compatible Femto build. The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading is left out until it is validated. Goodmiles itself shows it, marked `Unconfirmed`.
 
+By default, **Settings → Hide dial over Femto** is on, so Goodmiles hides its floating mini-dial while Femto is in front and shows it automatically over navigation maps, video, or other apps. Femto notifies Goodmiles of its foreground state through `TelemetryProvider` (`launcher_foreground`).
+
 Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
 
 ## Camping batteries
 
-Femto reads camping batteries and a camping fridge itself, in its Camp screen. Goodmiles does not connect to them.
+Femto reads camping batteries, fridges, temperature sensors, and water tanks itself, in its **Camp** screen. Goodmiles does not connect to them.
 
 ## Build and test
 
@@ -47,8 +49,8 @@ Keep the signing keystore backed up. Android requires the same signing certifica
 Raise both `versionCode` and `versionName` in `app/build.gradle`, then push an annotated tag named `v` plus the version name. The workflow stops when the tag and the version name differ, or when the version code is not higher than the latest release. The tag message becomes the notes the app shows.
 
 ```sh
-git tag -a v0.7.12-pilot -m "What changed, in a sentence or two."
-git push origin v0.7.12-pilot
+git tag -a v0.7.22-pilot -m "What changed, in a sentence or two."
+git push origin v0.7.22-pilot
 ```
 
 The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` and `goodmiles-update.txt` to the GitHub release for that tag.
@@ -91,15 +93,15 @@ adb shell am start -n apincer.android.dashboard/.MainActivity --es scenario Chec
 
 The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `ConnectionLost`, `CheckEngine`, `AtfNotReported` and `FuelDataMissing`. The screens are `Drive`, `Engine`, `Fuel`, `Maint` and `Settings`. Add `--es strip top-right`, `top-left`, `bottom-right` or `bottom-left` to move the dial to that corner, and `--es style wing` or `circle` to choose how it is drawn. The older `top` and `bottom` still work and mean the right-hand corner. Add `--es limit 100` to turn the speed warning on at 100 km/h, or `--es limit off` to turn it off. `OverSpeed` drives at 108 km/h, so with a 100 km/h limit the warning shows after 3 seconds.
 
-`Driving` locks every screen except Drive, as on the road. The `Demo` button stays usable so you can switch back.
+`Driving` locks editing and setup screens while moving, keeping **Drive** and read-only **Engine** (via the **Engine** button on the moving bar) available. The `Demo` button stays usable so you can switch back.
 
-`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, and four corners to jump to.
+`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, four corners to jump to, `Hide dial over Femto`, and `Page up` / `Page down` controls for quick scrolling on head units.
 
 Settings, Screen colours has `Automatic`, `Day` and `Night`. Automatic is light from sunrise to sunset, worked out from the GPS place, or from Bangkok when there is no GPS. It stays on night colours when the clock is known to be wrong. On the emulator, set a place first with `adb emu geo fix 100.5 13.75`, because its default is in California. For screen checks, pass `--es theme Automatic`, `Day` or `Night`.
 
-`Trip & fuel` shows the trip's distance, driving time and average speed, added up from the speed the app shows. Drive shows the same line while moving. Stops do not count in the average. The trip carries on after the ignition is turned off, and a new one starts after 4 hours without driving or with `Reset trip`. Demo drives are not counted.
+`Trip & fuel` shows the trip's distance, driving time, average speed, and estimated fuel range (using your average km/L and the vehicle's configured tank size in Settings > Vehicle, 75 L default for the H-1). Drive shows the trip line while moving. Stops do not count in the average. The trip carries on after the ignition is turned off, and a new one starts after 4 hours without driving or with `Reset trip`. Demo drives are not counted.
 
-`Add fill-up` is on Drive while parked, and in `Trip & fuel`. The odometer is suggested from the last entry plus the distance driven with the app since, so check it against the van's dashboard. Key in the baht paid: the litres are worked out from the last price per litre, and can be replaced by the receipt's. An unfinished form comes back after the ignition is switched off, while the app keeps running. `Edit` corrects a saved fill-up, and the van's mileage with it when that was the same reading.
+`Add fill-up` is on Drive while parked, and in `Trip & fuel`. The odometer is suggested from the last entry plus the distance driven with the app since, so check it against the van's dashboard. Key in the baht paid (use `Clear` to wipe the active field): the litres are worked out from the last price per litre, and can be replaced by the receipt's. An unfinished form comes back after the ignition is switched off, while the app keeps running. `Edit` corrects a saved fill-up, and the van's mileage with it when that was the same reading.
 
 In Maintenance, a bar shows how much of each service interval is used. `Done` saves the service at today's date and the last entered mileage, after asking.
 
