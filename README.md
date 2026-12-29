@@ -4,7 +4,7 @@
 
 [![What Goodmiles does: live readings, a dial over the map, warnings, fuel use, trips and service reminders](docs/infographic/goodmiles-features.png)](docs/user-guide/README.md)
 
-Goodmiles 0.7.22-pilot targets the 2012 Hyundai H-1 2.5 diesel automatic on an Android 10 head unit. It includes the overlay strip, Drive, Engine, Fuel, Maintenance, Pre-trip and Settings. Fresh installs start with the H-1 profile; existing profiles and records stay intact. Settings > Vehicle also offers the H-1 preset for existing installs.
+Goodmiles 0.7.23-pilot targets the 2012 Hyundai H-1 2.5 diesel automatic on an Android 10 head unit. It includes the overlay strip, Drive, Engine (with offline plain-English OBD2 fault code explanations), Fuel, Maintenance, Pre-trip and Settings. Fresh installs start with the H-1 profile; existing profiles and records stay intact. Settings > Vehicle also offers the H-1 preset for existing installs.
 
 Live OBD supports generic engine readings through an ELM327-compatible adapter (paired Bluetooth Classic, bonded BLE, or a network address). Demo stays available and is labelled. The OBD2TH BT-015 connects to the H-1 over Bluetooth Classic on CAN 11/500 (checked 2026-11-21). BLE devices that do not bond are not discoverable in this build. The H-1 reports no fuel level or fuel rate, so fuel economy comes from fill-ups entered by hand, with fuel type and an optional price. On a Hyundai on 11-bit CAN, Goodmiles reads H-1 gearbox 21A0 byte 41 as an unconfirmed ATF candidate (`Unconfirmed` on screen until validated against a scan tool).
 
@@ -12,17 +12,17 @@ Maintenance is real and local. Install updates over the existing app to retain d
 
 See [H-1 setup and arrival-day checks](docs/h1-first-drive.md).
 
-## Femto launcher integration
+## Goodmiles Cabin launcher integration
 
-Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in a compatible Femto build. The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading is left out until it is validated. Goodmiles itself shows it, marked `Unconfirmed`.
+Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in **Goodmiles Cabin** (or a compatible legacy Femto build). The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading is left out until it is validated. Goodmiles itself shows it, marked `Unconfirmed`.
 
-By default, **Settings → Hide dial over Femto** is on, so Goodmiles hides its floating mini-dial while Femto is in front and shows it automatically over navigation maps, video, or other apps. Femto notifies Goodmiles of its foreground state through `TelemetryProvider` (`launcher_foreground`).
+By default, **Settings → Hide dial over Goodmiles Cabin** is on, so Goodmiles hides its floating mini-dial while Goodmiles Cabin is in front and shows it automatically over navigation maps, video, or other apps. Goodmiles Cabin notifies Goodmiles of its foreground state through `TelemetryProvider` (`launcher_foreground`).
 
-Femto reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
+Goodmiles Cabin reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
 
 ## Camping batteries
 
-Femto reads camping batteries, fridges, temperature sensors, and water tanks itself, in its **Camp** screen. Goodmiles does not connect to them.
+Goodmiles Cabin reads camping batteries, fridges, temperature sensors, and water tanks itself, in its **Camp** screen. Goodmiles does not connect to them.
 
 ## Build and test
 
@@ -49,8 +49,8 @@ Keep the signing keystore backed up. Android requires the same signing certifica
 Raise both `versionCode` and `versionName` in `app/build.gradle`, then push an annotated tag named `v` plus the version name. The workflow stops when the tag and the version name differ, or when the version code is not higher than the latest release. The tag message becomes the notes the app shows.
 
 ```sh
-git tag -a v0.7.22-pilot -m "What changed, in a sentence or two."
-git push origin v0.7.22-pilot
+git tag -a v0.7.23-pilot -m "What changed, in a sentence or two."
+git push origin v0.7.23-pilot
 ```
 
 The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` and `goodmiles-update.txt` to the GitHub release for that tag.
@@ -95,7 +95,7 @@ The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `C
 
 `Driving` locks editing and setup screens while moving, keeping **Drive** and read-only **Engine** (via the **Engine** button on the moving bar) available. The `Demo` button stays usable so you can switch back.
 
-`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, four corners to jump to, `Hide dial over Femto`, and `Page up` / `Page down` controls for quick scrolling on head units.
+`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, four corners to jump to, `Hide dial over Goodmiles Cabin`, and `Page up` / `Page down` controls for quick scrolling on head units.
 
 Settings, Screen colours has `Automatic`, `Day` and `Night`. Automatic is light from sunrise to sunset, worked out from the GPS place, or from Bangkok when there is no GPS. It stays on night colours when the clock is known to be wrong. On the emulator, set a place first with `adb emu geo fix 100.5 13.75`, because its default is in California. For screen checks, pass `--es theme Automatic`, `Day` or `Night`.
 

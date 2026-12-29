@@ -21,7 +21,7 @@ class TelemetryProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor {
-        if (callingPackage !in launcherPackages) throw SecurityException("Femto access only")
+        if (callingPackage !in launcherPackages) throw SecurityException("Goodmiles Cabin access only")
         require(uri == snapshotUri) { "Unknown telemetry URI" }
 
         val snapshot = Dashboard.vehicle.value?.snapshot(SystemClock.elapsedRealtime())
@@ -32,7 +32,7 @@ class TelemetryProvider : ContentProvider() {
             Link.Lost -> "lost"
         }
         return MatrixCursor(arrayOf("connection", "coolant_c", "atf_c"), 1).apply {
-            // Femto cannot show that the ATF reading is unconfirmed, so it gets none yet.
+            // Goodmiles Cabin cannot show that the ATF reading is unconfirmed, so it gets none yet.
             newRow().add(connection).add(snapshot?.coolantC.readingValue()).add(null)
         }
     }
@@ -49,7 +49,7 @@ class TelemetryProvider : ContentProvider() {
         throw UnsupportedOperationException("Read only")
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (callingPackage !in launcherPackages) throw SecurityException("Femto access only")
+        if (callingPackage !in launcherPackages) throw SecurityException("Goodmiles Cabin access only")
         if (method == METHOD_LAUNCHER_FOREGROUND) {
             Dashboard.launcherInFront.value = arg == "true"
             return Bundle.EMPTY
@@ -61,7 +61,12 @@ class TelemetryProvider : ContentProvider() {
 
     private companion object {
         const val METHOD_LAUNCHER_FOREGROUND = "launcher_foreground"
-        val launcherPackages = setOf("io.github.seijikohara.femto", "io.github.seijikohara.femto.nightly")
+        val launcherPackages = setOf(
+            "io.github.thawee.goodmiles.cabin",
+            "io.github.thawee.goodmiles.cabin.nightly",
+            "io.github.seijikohara.femto",
+            "io.github.seijikohara.femto.nightly",
+        )
         val snapshotUri = "content://apincer.android.dashboard.telemetry/v1/snapshot".toUri()
     }
 }

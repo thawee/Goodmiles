@@ -66,9 +66,9 @@ object Dashboard {
     val appInFront = MutableStateFlow(false)
     /** Android file pickers need the full screen, including the strip's usual touch area. */
     val externalScreenOpen = MutableStateFlow(false)
-    /** True while Femto reports its home screen is in front. */
+    /** True while Goodmiles Cabin reports its home screen is in front. */
     val launcherInFront = MutableStateFlow(false)
-    /** Hide the floating dial while Femto is in front (Femto already shows speed and the Goodmiles card). */
+    /** Hide the floating dial while Goodmiles Cabin is in front (it already shows speed and the Goodmiles card). */
     val hideOverLauncher = MutableStateFlow(false)
     val speedWarning = MutableStateFlow(SpeedWarning())
     val engineWarnings = MutableStateFlow(EngineLimit.entries.associateWith { Threshold(false, it.default) })

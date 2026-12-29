@@ -1,6 +1,6 @@
 # Goodmiles user guide
 
-Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.22-pilot.
+Goodmiles shows your van's speed, temperatures and engine readings on the head unit, and keeps its fuel and service records. For version 0.7.23-pilot.
 
 ![Drive screen by day: coolant 88 degrees, gearbox 76 degrees, speed 82 km/h, with RPM, battery, economy and load below](img/day.png)
 
@@ -31,11 +31,11 @@ Connection details. For a Wi-Fi adapter, join its Wi-Fi network first, then ente
 
 ## Keep the dial over your map or video
 
-Tap **Strip mode** to leave Goodmiles. A small dial stays on top of whatever is open. In Femto Car Launcher, tapping the Goodmiles card shows this dial first; tap the card or the dial again for the full app.
+Tap **Strip mode** to leave Goodmiles. A small dial stays on top of whatever is open. In Goodmiles Cabin, tapping the Goodmiles card opens Goodmiles (or shows this dial first when **Hide dial over Goodmiles Cabin** is off).
 
 - **Move it:** drag it anywhere. It stays there after a restart.
 - **Open Goodmiles:** tap the dial.
-- **Auto-hide over Femto:** on by default so the floating dial hides while Femto Car Launcher is in front (where the Goodmiles card already shows your status) and reappears automatically over Maps, video, or other apps. Change this anytime in **Settings → Hide dial over Femto**.
+- **Auto-hide over Goodmiles Cabin:** on by default so the floating dial hides while Goodmiles Cabin is in front (where the Goodmiles card already shows your status) and reappears automatically over Maps, video, or other apps. Change this anytime in **Settings → Hide dial over Goodmiles Cabin**.
 - **Change it:** in Settings, choose Dial and wing or Full circle, and which temperatures to show.
 
 ![Light dial with a wing over a light map](img/map-w1.png)
@@ -112,13 +112,13 @@ In Settings, Export backup saves your vehicles, schedules, services and fill-ups
 
 ![Maintenance list with progress bars and Done buttons](img/maint.png)
 
-## Road trip & weekend camping with Femto Car Launcher
+## Road trip & weekend camping with Goodmiles Cabin
 
-Goodmiles and **Femto Car Launcher** work together on the head unit:
+Goodmiles and **Goodmiles Cabin** work together on the head unit:
 
-1. **In Femto:** turn on **Settings → Panels → Goodmiles** to see live OBD status and coolant temperature on the home screen.
-2. **In Goodmiles:** keep **Settings → Hide dial over Femto** on so the floating speed dial stays clear of Femto and pops back automatically when you open Google Maps or another app.
-3. **At camp (in Femto):** open Femto's **Camp** screen and tap **Add device** for camping batteries (JK BMS), compressor fridges, temperature sensors, and water tanks. Camp also includes Tonight destination weather, Google My Maps / GPX / KML spots, a van leveler, a dim Night Clock, and Camp backup.
+1. **In Goodmiles Cabin:** turn on **Settings → Panels → Goodmiles** to see live OBD status and coolant temperature on the home screen.
+2. **In Goodmiles:** keep **Settings → Hide dial over Goodmiles Cabin** on so the floating speed dial stays clear of the launcher and pops back automatically when you open Google Maps or another app.
+3. **At camp (in Goodmiles Cabin):** open the **Camp** screen and tap **Add device** for camping batteries (JK BMS), compressor fridges, temperature sensors, and water tanks. Camp also includes Tonight destination weather, Google My Maps / GPX / KML spots, a van leveler, a dim Night Clock, and Camp backup.
 
 ## Before a long trip, and when the engine light is on
 
@@ -128,14 +128,14 @@ Goodmiles and **Femto Car Launcher** work together on the head unit:
 
 ![Engine details with the check engine lamp and stored codes](img/engine.png)
 
-**Engine** shows the check-engine light, its stored codes and more engine readings. Show the codes to a workshop. Goodmiles only reads them and cannot clear them.
+**Engine** shows the check-engine light, its stored codes with built-in offline plain-English explanations and roadside advice, and more engine readings. Show the codes to a workshop. Goodmiles only reads them and cannot clear them.
 
 ![Settings with screen colours, strip style, position and readings](img/set1.png)
 
 ## Make it yours in Settings
 
 - **Screen colours:** Automatic is light from sunrise to sunset. Or choose Day or Night.
-- **Strip style, position, readings and Hide dial over Femto:** how and when the dial over the map appears.
+- **Strip style, position, readings and Hide dial over Goodmiles Cabin:** how and when the dial over the map appears.
 - **Vehicle & fuel tank size:** your van profile, H-1 preset, and fuel tank litres for estimated range.
 - **Speed and engine warnings:** your limits, and the chime.
 - **Speed source:** the van or GPS. If your choice has no reading, the other is used.
@@ -148,7 +148,7 @@ Goodmiles and **Femto Car Launcher** work together on the head unit:
 | --- | --- |
 | Vehicle connection lost | Check that the ignition is on and the adapter is firmly plugged in. The app keeps trying to reconnect. Connection details shows the last problem. |
 | Readings show Demo | Open Settings, then Connection details, and choose your adapter. |
-| No dial over the map | Allow "Display over other apps" for Goodmiles. The dial also hides while Goodmiles itself is open, and while Femto Car Launcher is in front if **Hide dial over Femto** is turned on in Settings. |
+| No dial over the map | Allow "Display over other apps" for Goodmiles. The dial also hides while Goodmiles itself is open, and while Goodmiles Cabin is in front if **Hide dial over Goodmiles Cabin** is turned on in Settings. |
 | Menus stay locked when parked | Wait about 5 seconds. With no speed reading, tap Vehicle is parked. |
 | km/L looks too high | A refill is probably missing. Add it with its own date and odometer. |
 | km/L looks too low, or odd | Check the odometer and litres of the last fill-up, then tap Edit. |

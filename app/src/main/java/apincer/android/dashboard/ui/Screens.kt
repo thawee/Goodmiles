@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import apincer.android.dashboard.Dashboard
+import apincer.android.dashboard.DtcLookup
 import apincer.android.dashboard.Threshold
 import apincer.android.dashboard.UNCONFIRMED
 import apincer.android.dashboard.temperatureNote
@@ -441,13 +442,34 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
                 Text(if (ce.lampOn) "On" else "Off", style = numeric(48.sp, FontWeight.Bold, if (ce.lampOn) Palette.Amber else Palette.Text))
             }
             Text("${ce.codes.size} stored code${if (ce.codes.size == 1) "" else "s"}", style = label(20.sp, FontWeight.SemiBold, Palette.Text))
-            Spacer(Modifier.height(12.dp))
-            for (code in ce.codes) Text(code, style = numeric(24.sp))
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(10.dp))
+            if (ce.codes.isNotEmpty()) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for (code in ce.codes) {
+                        val info = DtcLookup.describe(code)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(code, style = numeric(22.sp, FontWeight.Bold, if (info.urgent) Palette.Amber else Palette.Text))
+                                Text(info.title, style = label(16.sp, FontWeight.SemiBold, if (info.urgent) Palette.Amber else Palette.Text))
+                            }
+                            Text(info.advice, style = label(15.sp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Text(
                 if (ce.codes.isEmpty()) "The lamp and the stored codes are read separately, at connect and every minute."
-                else "Show these codes to a workshop. This app only reads them and cannot clear them.",
-                style = label(16.sp),
+                else "Offline reference only. Show these codes to a workshop; this app only reads them.",
+                style = label(15.sp),
             )
         }
     }
@@ -635,14 +657,14 @@ private fun ColumnScope.SettingsScreen(
             StripReadingSettings(s)
             Spacer(Modifier.height(16.dp))
             val hideOverLauncher by Dashboard.hideOverLauncher.collectAsStateWithLifecycle()
-            Text("Hide dial over Femto", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+            Text("Hide dial over Goodmiles Cabin", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Choice("Off", !hideOverLauncher) { Dashboard.hideOverLauncher.value = false }
                 Choice("On", hideOverLauncher) { Dashboard.hideOverLauncher.value = true }
             }
             Spacer(Modifier.height(6.dp))
-            Text("Hides the floating dial on Femto's home screen while keeping it over Google Maps and other apps.", style = label(16.sp))
+            Text("Hides the floating dial on Goodmiles Cabin's home screen while keeping it over Google Maps and other apps.", style = label(16.sp))
             Spacer(Modifier.height(16.dp))
             Text("Preview", style = label(16.sp))
             Spacer(Modifier.height(6.dp))
