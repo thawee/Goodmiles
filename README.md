@@ -1,154 +1,93 @@
-# Goodmiles app
+<div align="center">
 
-**[User guide](docs/user-guide/README.md)** | [Download the latest version](https://github.com/thawee/Goodmiles/releases/latest)
+# Goodmiles
+
+**Your campervan's live OBD2 dashboard, fuel-range computer, and service logbook for Android head units.**
+
+[![Download latest APK](https://img.shields.io/badge/Download-Latest_APK-2a5db0?logo=android&logoColor=white)](https://github.com/thawee/Goodmiles/releases/latest) [![User Guide](https://img.shields.io/badge/Read-User_Guide-0f766e)](docs/user-guide/README.md) [![Hardware & Tech](https://img.shields.io/badge/Hardware_%26_Tech-TECHNICAL.md-475569)](TECHNICAL.md) [![Android 10+](https://img.shields.io/badge/Android-10%2B_(API_29)-3DDC84?logo=android&logoColor=white)](TECHNICAL.md#hardware--component-requirements)
+
+*Part of the **Goodmiles Campervan Suite** — built to pair seamlessly with [**Goodmiles Cabin**](https://github.com/thawee/goodmiles-cabin).*
+
+</div>
+
+---
 
 [![What Goodmiles does: live readings, a dial over the map, warnings, fuel use, trips and service reminders](docs/infographic/goodmiles-features.png)](docs/user-guide/README.md)
 
-Goodmiles 0.7.23-pilot targets the 2012 Hyundai H-1 2.5 diesel automatic on an Android 10 head unit. It includes the overlay strip, Drive, Engine (with offline plain-English OBD2 fault code explanations), Fuel, Maintenance, Pre-trip and Settings. Fresh installs start with the H-1 profile; existing profiles and records stay intact. Settings > Vehicle also offers the H-1 preset for existing installs.
+---
 
-Live OBD supports generic engine readings through an ELM327-compatible adapter (paired Bluetooth Classic, bonded BLE, or a network address). Demo stays available and is labelled. The OBD2TH BT-015 connects to the H-1 over Bluetooth Classic on CAN 11/500 (checked 2026-11-21). BLE devices that do not bond are not discoverable in this build. The H-1 reports no fuel level or fuel rate, so fuel economy comes from fill-ups entered by hand, with fuel type and an optional price. On a Hyundai on 11-bit CAN, Goodmiles reads H-1 gearbox 21A0 byte 41 as an unconfirmed ATF candidate (`Unconfirmed` on screen until validated against a scan tool).
+## Why drivers and campervan owners use Goodmiles
 
-Maintenance is real and local. Install updates over the existing app to retain data. Use Settings > Maintenance backup to export history, schedules, odometers, fill-ups and car profiles through Android's file picker, including to a USB stick. Restore previews counts and requires confirmation before replacing all maintenance data. On a head unit without Android's file picker, Export and the readings test's `Save results` save to the Download folder instead and name the file on screen, and Import says it cannot choose a file. To try this on the emulator, run `adb shell pm disable-user --user 0 com.android.documentsui`, and `adb shell pm enable com.android.documentsui` to undo it. Keep a backup before uninstalling or factory-resetting the head unit.
+Long climbs, loaded vans, and older diesel automatic transmissions do not forgive overheating or missed service intervals. **Goodmiles** turns your Android head unit into a calm, glanceable engine monitor that stays out of your way while you navigate — and speaks up only when something actually needs attention.
 
-See [H-1 setup and arrival-day checks](docs/h1-first-drive.md).
+- **Glanceable Drive screen & floating speed dial.** Watch speed, coolant temperature, gearbox oil temperature (ATF), RPM, battery voltage, engine load, and fuel economy in large, high-contrast numerals designed for head-unit viewing distances. Leave the app in **Strip mode** to keep a draggable mini-dial over Google Maps or video — and let it **auto-hide over Goodmiles Cabin** where the home card already shows your live status.
+- **Smart warnings without false alarms.** Set your own limits for speed, RPM, coolant, ATF, and charging voltage. Short peaks are filtered out (3–30 s hold times) so you only hear the chime when a reading truly stays out of bounds.
+- **Built for real climbs and road trips.** Check read-only **Engine** details (boost/manifold pressure, intake vs. outside air, ECU voltage, fuel rail pressure, and stored codes) even while moving — with **offline plain-English OBD2 & Hyundai diesel fault code explanations** and roadside advice when you have no mobile signal.
+- **Fuel economy & estimated range — even on vans without fuel-level PIDs.** Key in the baht you paid at the pump (with a quick **Clear** key); Goodmiles computes litres, tracks real **km/L** between full tanks, and shows **estimated remaining range** from your configured tank size.
+- **Service logbook & Pre-trip checklist.** Progress bars count down every oil, filter, brake, and fluid interval by distance or time — whichever comes first — with a built-in **2012 Hyundai H-1 2.5 diesel automatic** preset. Tick off tyres, oil, coolant, brake fluid, and belts before a big weekend trip.
+- **Private, local, and easy to back up.** No account, no cloud lock-in, no ads. Export all vehicles, schedules, services, and fill-ups to a JSON file on a USB stick, and check for signed GitHub releases right from **Settings → App update**.
 
-## Goodmiles Cabin launcher integration
+---
 
-Install this Goodmiles build and enable **Goodmiles** under **Settings → Panels** in **Goodmiles Cabin** (or a compatible legacy Femto build). The card shows the live OBD connection and fresh coolant readings. Tap it to open Goodmiles. Demo readings are excluded, and the H-1 ATF reading is left out until it is validated. Goodmiles itself shows it, marked `Unconfirmed`.
+## Real screenshots
 
-By default, **Settings → Hide dial over Goodmiles Cabin** is on, so Goodmiles hides its floating mini-dial while Goodmiles Cabin is in front and shows it automatically over navigation maps, video, or other apps. Goodmiles Cabin notifies Goodmiles of its foreground state through `TelemetryProvider` (`launcher_foreground`).
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/day.png" alt="Goodmiles Drive screen by day" width="100%" /><br/>
+      <b>Drive screen (Day)</b> — Speed, coolant, ATF, RPM, battery, economy, and load
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/engine.png" alt="Goodmiles Engine screen with stored codes" width="100%" /><br/>
+      <b>Engine &amp; offline DTC guide</b> — Boost, temps, fault lamp, and roadside advice
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/map-w1.png" alt="Light floating dial with wing over map" width="49%" />
+      <img src="docs/user-guide/img/map-b2.png" alt="Dark circular floating dial over map" width="49%" /><br/>
+      <b>Floating mini-dial over Maps</b> — Auto day/night colours, draggable to any corner
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/fillup.png" alt="Goodmiles Add fill-up keypad" width="100%" /><br/>
+      <b>Fast pump fill-up</b> — Type baht paid, verify litres, track km/L and tank range
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/maint.png" alt="Goodmiles Maintenance progress bars" width="100%" /><br/>
+      <b>Maintenance countdown</b> — Distance or time bars with one-tap Done
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/user-guide/img/pretrip.png" alt="Goodmiles Pre-trip checklist" width="100%" /><br/>
+      <b>Pre-trip inspection</b> — Cold checks saved by date before long drives
+    </td>
+  </tr>
+</table>
 
-Goodmiles Cabin reads `content://apincer.android.dashboard.telemetry/v1/snapshot` locally. The provider returns a single row with `connection` (`inactive`, `connecting`, `connected`, or `lost`) and nullable integer `coolant_c` and `atf_c` columns. Goodmiles owns the adapter connection, alerts, and records. Reading the snapshot does not start the OBD service.
+---
 
-## Camping batteries
+## Better together: pair with Goodmiles Cabin
 
-Goodmiles Cabin reads camping batteries, fridges, temperature sensors, and water tanks itself, in its **Camp** screen. Goodmiles does not connect to them.
+Install [**Goodmiles Cabin**](https://github.com/thawee/goodmiles-cabin) as your campervan home launcher and turn on **Settings → Panels → Goodmiles**:
 
-## Build and test
+1. **Live OBD status on your home screen** — see connection status and coolant temperature beside your map without opening another app.
+2. **Zero overlap** — Goodmiles automatically hides its floating speed dial while Goodmiles Cabin is in front, then brings it back over Google Maps or video.
+3. **Full off-grid Camp cockpit** — Goodmiles focuses on your engine and maintenance; Goodmiles Cabin handles camping batteries (JK BMS), compressor fridges, BTHome temperature/water sensors, Tonight destination weather + PM2.5, van leveling, and Night Clock.
 
-```sh
-export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/temurin-21.0.12.1/Contents/Home
-./gradlew testDebugUnitTest assembleDebug
-```
+---
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. The unit tests cover the strip status order, the speed warning's timing, the rule that a missing reading shows `--`, never 0, and the Hyundai readings test's command allowlist and restore.
+## Quick start (5 minutes while parked)
 
-## GitHub releases
+1. **Install the APK:** download `Goodmiles.apk` from the [latest GitHub release](https://github.com/thawee/Goodmiles/releases/latest) onto a USB stick or directly on your head unit, and install it. *(Installing over an existing Goodmiles keeps all your fuel and service records.)*
+2. **Plug in & pair your OBD2 adapter:** plug an ELM327 Bluetooth Classic (or Wi-Fi) adapter into the vehicle's OBD2 port, start the engine, and pair it in the head unit's Bluetooth settings (usually PIN `1234` or `0000`).
+3. **Connect in Goodmiles:** open **Settings → Connection details**, pick your adapter, and allow **"Display over other apps"** so the mini-dial can float over your navigation app.
+4. **Set odometer & tank size:** enter your dashboard mileage in **Maintenance → Update mileage**, check your fuel tank size in **Settings → Vehicle** (75 L preset for the Hyundai H-1), and enable your preferred warnings in **Settings**.
 
-Add these repository secrets under **Settings → Secrets and variables → Actions**.
+---
 
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64 encoding of your Android signing keystore. On macOS, run `base64 -i goodmiles-release.jks`. |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | Signing key alias |
-| `ANDROID_KEY_PASSWORD` | Signing key password |
+## Documentation & hardware
 
-Keep the signing keystore backed up. Android requires the same signing certificate to update an existing installation, including head units running a pilot build.
-
-Raise both `versionCode` and `versionName` in `app/build.gradle`, then push an annotated tag named `v` plus the version name. The workflow stops when the tag and the version name differ, or when the version code is not higher than the latest release. The tag message becomes the notes the app shows.
-
-```sh
-git tag -a v0.7.23-pilot -m "What changed, in a sentence or two."
-git push origin v0.7.23-pilot
-```
-
-The workflow runs the release unit tests, builds and signs the APK, and attaches `Goodmiles.apk` and `goodmiles-update.txt` to the GitHub release for that tag.
-
-### App update
-
-**Settings → App update** reads `goodmiles-update.txt` from the latest release when you press **Check for updates**, and once a day while the dashboard service runs. The file holds the version code and name, the tag, and the size and SHA-256 of the APK, then a blank line and the notes. Goodmiles downloads the APK only when you ask, checks the size, SHA-256, app ID, version code and signing certificate, then asks Android to install it. Android needs **Install unknown apps** allowed for Goodmiles once and asks for confirmation each time. Play Protect or the head unit can still block it.
-
-Only a copy signed with the release key can update from GitHub, so a debug build cannot. Versions before 0.7.11 have no updater and need one install by hand.
-
-## Send to phone
-
-**Connection details → Send to phone** appears once there are test results or recorded rows. It shows a QR code for a small page on the head unit, at `http://<address>:<port>/<random key>/`, where a phone on the same hotspot or Wi-Fi can download the drive log and download or copy the test results. The server runs only while the QR code is on screen, listens only on the local network address, and serves only those two files. It uses plain HTTP, so use a hotspot or Wi-Fi network you trust. A hotspot that keeps its devices apart blocks it; use **Save results** or **Save log** then.
-
-## Emulator
-
-Two emulators are set up at 1280 × 720, landscape, 160 dpi. `H1_Android10` runs Android 10 (API 29), the same version as the head unit. `H1_HeadUnit` runs API 34 and checks that newer Android behaves the same. Run one at a time.
-
-```sh
-SDK=$HOME/Library/Android/sdk
-$SDK/emulator/emulator -avd H1_Android10 -no-snapshot -no-boot-anim &
-$SDK/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
-$SDK/platform-tools/adb shell appops set apincer.android.dashboard SYSTEM_ALERT_WINDOW allow
-$SDK/platform-tools/adb shell cmd appops write-settings
-```
-
-Builds before 2026-11-19 used the app ID `com.h1.dashboard`, so Android installs this one as a separate app. Run `tools/move_records.sh` before opening the new app to copy the service records and settings across, check Maintenance, then uninstall the old app. Both must be debug builds.
-
-The last line saves the overlay permission to disk. Without it, an emulator reboot soon after can lose the permission, and the strip will not appear after boot.
-
-The head unit runs at 160 dpi with a 1280 × 660 dp layout, so the emulator at 160 dpi (1280 × 648 dp) is a slightly tighter match. Check the layout at another density with `adb shell wm density 240`, and restore it with `adb shell wm density 160`.
-
-## Demo scenarios
-
-Use the `Demo` button in the header, or open a scenario and screen directly:
-
-```sh
-adb shell am start -n apincer.android.dashboard/.MainActivity --es scenario CheckEngine --es screen Engine
-```
-
-The scenarios are `Parked`, `Driving`, `OverSpeed`, `Climbing`, `Connecting`, `ConnectionLost`, `CheckEngine`, `AtfNotReported` and `FuelDataMissing`. The screens are `Drive`, `Engine`, `Fuel`, `Maint` and `Settings`. Add `--es strip top-right`, `top-left`, `bottom-right` or `bottom-left` to move the dial to that corner, and `--es style wing` or `circle` to choose how it is drawn. The older `top` and `bottom` still work and mean the right-hand corner. Add `--es limit 100` to turn the speed warning on at 100 km/h, or `--es limit off` to turn it off. `OverSpeed` drives at 108 km/h, so with a 100 km/h limit the warning shows after 3 seconds.
-
-`Driving` locks editing and setup screens while moving, keeping **Drive** and read-only **Engine** (via the **Engine** button on the moving bar) available. The `Demo` button stays usable so you can switch back.
-
-`Strip mode` shows a speed dial over the map. Drag it to put it anywhere; it stays there after a restart. Tap it to open the dashboard. Settings has two styles, `Dial and wing` and `Full circle`, four corners to jump to, `Hide dial over Goodmiles Cabin`, and `Page up` / `Page down` controls for quick scrolling on head units.
-
-Settings, Screen colours has `Automatic`, `Day` and `Night`. Automatic is light from sunrise to sunset, worked out from the GPS place, or from Bangkok when there is no GPS. It stays on night colours when the clock is known to be wrong. On the emulator, set a place first with `adb emu geo fix 100.5 13.75`, because its default is in California. For screen checks, pass `--es theme Automatic`, `Day` or `Night`.
-
-`Trip & fuel` shows the trip's distance, driving time, average speed, and estimated fuel range (using your average km/L and the vehicle's configured tank size in Settings > Vehicle, 75 L default for the H-1). Drive shows the trip line while moving. Stops do not count in the average. The trip carries on after the ignition is turned off, and a new one starts after 4 hours without driving or with `Reset trip`. Demo drives are not counted.
-
-`Add fill-up` is on Drive while parked, and in `Trip & fuel`. The odometer is suggested from the last entry plus the distance driven with the app since, so check it against the van's dashboard. Key in the baht paid (use `Clear` to wipe the active field): the litres are worked out from the last price per litre, and can be replaced by the receipt's. An unfinished form comes back after the ignition is switched off, while the app keeps running. `Edit` corrects a saved fill-up, and the van's mileage with it when that was the same reading.
-
-In Maintenance, a bar shows how much of each service interval is used. `Done` saves the service at today's date and the last entered mileage, after asking.
-
-A launcher can start only the strip with the action `apincer.android.dashboard.action.SHOW_STRIP`. If the strip already shows, or Goodmiles may not draw over other apps, the full app opens instead.
-
-The strip hides while the dashboard app is in front, because Drive shows the same readings. It returns when you press `Strip mode` or switch apps.
-
-## OBD simulator
-
-`tools/elm327_sim.py` is a network ELM327 adapter for development. It needs only Python 3. The app connects to it when started with the `obd` extra, shows its readings on every screen, and logs what it decodes once a second under the tag `Obd`. The same choice is in Settings, Connection details.
-
-```sh
-python3 tools/elm327_sim.py --ignition-off 8      # CAN; add --kline for K-line, --late 0.1 for slow replies,
-                                                  # --intake to report intake air, --parked for 0 km/h
-                                                  # --engine-off for 0 rpm with the ignition on
-                                                  # --h1 for the H-1's own supported list
-adb shell am start -n apincer.android.dashboard/.MainActivity --es obd 10.0.2.2:35000
-adb logcat -s Obd:I
-```
-
-Stop the simulator to see `Lost`, and start it again to see the app reconnect. The extra is saved like the Settings choice, so the app stays on the adapter after a restart. Pass `--es obd "''"` to return to Demo values.
-
-With `--h1` the simulator also answers the Hyundai readings test (Connection details, shown for a Hyundai vehicle such as the H-1 preset). It honours `ATSH`, `ATCRA` and `ATH1`: with headers on, `0100` lists 7E8 and 7E9; 7E1 `21A0` gets the H-1's own 54-byte reply from the first run on the van, with bytes 40 and 41 rising slowly from 31 C and 33 C, so a later run shows a higher byte 41; 7E1 `21A1` to `21A5` get `7F 21 12`; 7E0 `2101` and `2107`, and 7C6 `22B002` after `ATCRA7CE` get Sorento-shaped multi-frame replies with the value bytes at the Sorento offsets; every other Mode 21 or 22 request gets `NO DATA`. Each Mode 21 or 22 reply takes 0.4 s, so the simulator can be stopped in the middle of a test. A Mode 01 request on any header but 7DF, or with a receive filter set, gets `NO DATA`, so a test that did not restore the normal setup shows as missing readings.
-
-A paired Bluetooth adapter is chosen in Connection details, or with `--es obd 'bt:00:1D:A5:68:98:8B\|OBDII'`, its address and the name to show. The emulator has no Bluetooth, so there the log shows `problem=This head unit has no Bluetooth` and the app keeps retrying without a crash. The Bluetooth link itself is proven only on the head unit with the real adapter.
-
-If the log shows `problem=socket failed: EPERM` after installing over an older build, the new network permission has not reached the running app. A new Bluetooth build can show `Bluetooth access is not allowed` for the same reason. Force-stop did not fix it on the emulator, and uninstalling did. On the head unit, try restarting the unit first and do not uninstall, because uninstalling deletes the service records. A restart is untested as the fix.
-
-## GPS speed
-
-Settings, Speed source, picks the vehicle or GPS. Picking GPS asks for location. The service listens to GPS only while precise location is allowed, and logs each fix under the tag `Gps`: `listening` when it starts, then `speed=54.0 km/h`, or `no speed` for a fix without one. A GPS speed goes to `--` 3 seconds after the last fix.
-
-The emulator sends GPS fixes only when the AVD's `config.ini` has `hw.gps = yes`, and the change takes effect at the next emulator start. Otherwise `adb emu geo` replies `KO: no GPS emulation in this virtual device`. With GPS on, set a speed with `geo fix`. Its last value is the speed in metres per second, not knots as the emulator help says: 15 gives 54 km/h. The emulator repeats the last fix every second, so one command keeps the speed steady.
-
-```sh
-adb emu geo fix 100.5 13.75 10 8 15        # longitude latitude altitude satellites speed (m/s)
-adb logcat -s Gps:I
-```
-
-On an AVD without GPS, `--es gps 54` sets a GPS speed of 54 km/h directly. It goes stale after 3 seconds like a real fix, so send it about once a second. It brings the app to the front, so it cannot test GPS behind another app.
-
-Android 11 and later restrict location for a service that starts at boot. On Android 14 the log then shows `location refused for the foreground service`, and GPS speed stays off until Goodmiles is opened, when the service asks again. That retry comes from reading the code and has not been seen on an emulator. Android 11 to 13 are untested: they may log `listening` and then send no fixes. The strip still shows the vehicle speed. Android 10 allows it.
-
-## Try it on the head unit
-
-1. Copy `app-debug.apk` to a USB stick and open it with the head unit's file manager. Allow installs from that file manager when Android asks.
-2. Open `Goodmiles` once. Tap `Open setting` and turn on "Display over other apps".
-3. Start Google Maps navigation. Open the dashboard from the strip and press `Strip mode` to go back to the map. Check whether the strip covers map controls. If it does, drag the dial somewhere clear.
-4. Open `Settings` and photograph the "About this head unit" panel. Its screen size and density readings set the final layout.
-5. Turn the ignition off and on. The strip should come back by itself after the unit starts, without opening the app.
+- **[Full User Guide](docs/user-guide/README.md)** ([interactive HTML version](docs/user-guide/index.html)) — step-by-step illustrated owner's manual and troubleshooting table.
+- **[Technical & Hardware Guide](TECHNICAL.md)** — supported OBD2 adapters, head-unit requirements, vehicle protocols, Goodmiles Cabin `TelemetryProvider` contract, build/test instructions, emulators, and the Python ELM327 simulator.
+- **[Hyundai H-1 First-Drive Checklist](docs/h1-first-drive.md)** — arrival-day acceptance checks and gearbox PID validation notes for the 2012 Hyundai H-1 2.5 diesel automatic.
