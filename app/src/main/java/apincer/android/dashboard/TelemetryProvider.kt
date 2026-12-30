@@ -10,6 +10,8 @@ import android.os.SystemClock
 import androidx.core.net.toUri
 import apincer.android.dashboard.obd.snapshot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 /**
  * Read-only v1 snapshot for Goodmiles Cabin. Reading this provider never starts an OBD connection.
@@ -90,9 +92,17 @@ class TelemetryProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (callingPackage !in launcherPackages) throw SecurityException("Goodmiles Cabin access only")
-        if (method == METHOD_LAUNCHER_FOREGROUND) {
-            Dashboard.launcherInFront.value = arg == "true"
-            return Bundle.EMPTY
+        when (method) {
+            METHOD_LAUNCHER_FOREGROUND -> {
+                Dashboard.launcherInFront.value = arg == "true"
+                return Bundle.EMPTY
+            }
+            METHOD_MAINTENANCE_BACKUP -> {
+                val bytes = runCatching {
+                    runBlocking(Dispatchers.IO) { BackupCodec.encode(ServiceLog.backup()) }
+                }.getOrNull() ?: return null
+                return Bundle().apply { putByteArray("json", bytes) }
+            }
         }
         return null
     }
@@ -102,6 +112,7 @@ class TelemetryProvider : ContentProvider() {
 
     private companion object {
         const val METHOD_LAUNCHER_FOREGROUND = "launcher_foreground"
+        const val METHOD_MAINTENANCE_BACKUP = "maintenance_backup"
         val COLUMNS = arrayOf(
             "connection",
             "coolant_c",

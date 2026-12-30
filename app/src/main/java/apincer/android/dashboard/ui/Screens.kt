@@ -192,8 +192,12 @@ private fun Header(
         Text(screen.title, style = label(24.sp, FontWeight.Bold, Palette.Text))
     }
     Spacer(Modifier.weight(1f))
-    if (s.demo) DemoMenu(scenario, onScenario)
-    else if (screen == Screen.Drive && !s.moving) HeaderButton("Add fill-up", onClick = onAddFillUp)
+    if (s.demo) {
+        if (screen == Screen.Drive && !s.moving) {
+            PrimaryButton("Connect OBD adapter", { onScreen(Screen.Connection) })
+        }
+        DemoMenu(scenario, onScenario)
+    } else if (screen == Screen.Drive && !s.moving) HeaderButton("Add fill-up", onClick = onAddFillUp)
     // Names what the owner sees next. The app behind may be the launcher, not the map.
     HeaderButton(if (overlayAllowed) "Strip mode" else "Close", onClick = onStripMode)
 }

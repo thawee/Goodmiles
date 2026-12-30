@@ -575,6 +575,18 @@ internal fun ColumnScope.MileagePage(log: ServiceView, done: () -> Unit) {
             NumberField("Odometer (km)", odo, { odo = it }, Modifier.weight(1f), placeholder = current?.let { "%d".format(it) })
             DateField(date, { date = it }, dateError, day, Modifier.weight(1f))
         }
+        if (current != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Quick step:", style = label(15.sp))
+                HeaderButton("Last (${km(current)})", Modifier.height(44.dp)) { odo = current.toString() }
+                for (step in listOf(100, 500, 1_000)) {
+                    HeaderButton("+$step km", Modifier.height(44.dp)) {
+                        val base = odo.toIntOrNull() ?: current
+                        odo = (base + step).coerceAtMost(MAX_KM).toString()
+                    }
+                }
+            }
+        }
         if (lower) Text("This is lower than the saved ${km(current)}. Save it only if the saved reading was wrong. Service history is kept.", style = label(16.sp, color = Palette.Amber))
     }
     Actions(if (failed) "Mileage not saved. Try again." else null) {
