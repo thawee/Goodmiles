@@ -84,6 +84,12 @@ import apincer.android.dashboard.MAX_MONTHS
 import apincer.android.dashboard.gradeChoices
 import apincer.android.dashboard.monthCostThb
 import apincer.android.dashboard.thbPerLitre
+import apincer.android.dashboard.PaperKind
+import apincer.android.dashboard.PaperState
+import apincer.android.dashboard.VehiclePaper
+import apincer.android.dashboard.VehiclePapersStore
+import apincer.android.dashboard.assessPaper
+import apincer.android.dashboard.urgentPaperSummary
 import apincer.android.dashboard.schedule
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -99,26 +105,41 @@ private sealed interface Page {
     data object Mileage : Page
     data object Start : Page
     data object Hidden : Page
+    data object Papers : Page
 }
 
 @Composable
 internal fun ColumnScope.Maintenance(s: Snapshot) {
     val log by ServiceLog.view.collectAsStateWithLifecycle()
+    val allPapers by VehiclePapersStore.papers.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf<Page>(Page.List) }
     val item = (page as? Page.Item)?.id ?: (page as? Page.Record)?.id
     val detail = log.items.firstOrNull { it.row.id == item }
     when (val p = page) {
-        Page.List -> ServiceList(s, log, open = { page = Page.Item(it) }, mileage = { page = Page.Mileage }, start = { page = Page.Start }, hidden = { page = Page.Hidden })
+        Page.List -> ServiceList(s, log, allPapers, open = { page = Page.Item(it) }, mileage = { page = Page.Mileage }, start = { page = Page.Start }, hidden = { page = Page.Hidden }, papers = { page = Page.Papers })
         is Page.Item -> detail?.let { ItemPage(it, log, back = { page = Page.List }, record = { page = Page.Record(p.id) }, edit = { r -> page = Page.Record(p.id, r) }) }
         is Page.Record -> detail?.let { RecordPage(it, log, p.editing, done = { page = Page.Item(p.id) }) }
         Page.Mileage -> MileagePage(log, done = { page = Page.List })
         Page.Start -> StartPage(log, done = { page = Page.List })
         Page.Hidden -> HiddenPage(log, done = { page = Page.List })
+        Page.Papers -> PapersPage(log, allPapers, done = { page = Page.List })
     }
 }
 
 @Composable
-private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) -> Unit, mileage: () -> Unit, start: () -> Unit, hidden: () -> Unit) {
+private fun ColumnScope.ServiceList(
+    s: Snapshot,
+    log: ServiceView,
+    allPapers: List<VehiclePaper>,
+    open: (Long) -> Unit,
+    mileage: () -> Unit,
+    start: () -> Unit,
+    hidden: () -> Unit,
+    papers: () -> Unit,
+) {
+    val carId = log.car?.id ?: 1L
+    val carPapers = allPapers.filter { it.carId == carId }
+    val urgentPaper = urgentPaperSummary(allPapers, carId, log.today)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         for (state in listOf(ServiceState.Overdue, ServiceState.Due, ServiceState.DueSoon, ServiceState.NeedsSetup)) {
             val n = s.service.count { it.state == state }
@@ -168,6 +189,23 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
             dismissButton = { TextButton(onClick = { confirmingDate = false }) { Text("Cancel") } },
         )
     }
+    if (urgentPaper != null) {
+        Row(
+            Modifier.fillMaxWidth().background(Palette.Card, cardShape)
+                .clickable(onClickLabel = "Open vehicle papers", onClick = papers)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatusText(Status(urgentPaper.state.label, urgentPaper.state.level), 15.sp)
+            Text(
+                "${urgentPaper.paper.title} · ${urgentPaper.detail}",
+                style = label(16.sp, FontWeight.Medium, Palette.Text),
+                modifier = Modifier.weight(1f),
+            )
+            Text("Papers →", style = label(15.sp, FontWeight.SemiBold, Palette.Amber))
+        }
+    }
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in s.service) {
             Row(
@@ -197,8 +235,149 @@ private fun ColumnScope.ServiceList(s: Snapshot, log: ServiceView, open: (Long) 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         PrimaryButton("Update mileage", mileage)
         PrimaryButton("Set starting point", start, enabled = log.shown.any { it.records.isEmpty() })
+        HeaderButton(
+            if (carPapers.isEmpty()) "Vehicle papers" else "Papers (${carPapers.size})",
+            Modifier.height(52.dp),
+            onClick = papers,
+        )
         Text("Tap an item to set its schedule or record a service.", style = label(15.sp))
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.PapersPage(log: ServiceView, allPapers: List<VehiclePaper>, done: () -> Unit) {
+    val carId = log.car?.id ?: 1L
+    val carPapers = allPapers.filter { it.carId == carId }
+    var editing by remember { mutableStateOf<VehiclePaper?>(null) }
+    var adding by remember { mutableStateOf(false) }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HeaderButton("Back", Modifier.height(48.dp), onClick = done)
+        Column(Modifier.weight(1f)) {
+            Text("Vehicle papers & expiry reminders", style = label(22.sp, FontWeight.SemiBold, Palette.Text))
+            Text("Track insurance, annual road tax, inspection, driving licence, and toll tags. Included in Maintenance backups.", style = label(15.sp))
+        }
+        PrimaryButton("Add paper", { adding = true })
+    }
+
+    if (carPapers.isEmpty()) {
+        Card(Modifier.fillMaxWidth()) {
+            Text("No vehicle papers added yet", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+            Spacer(Modifier.height(6.dp))
+            Text("Tap Add paper to track compulsory insurance (Por Ror Bor), comprehensive insurance, road tax, inspection, licence, or toll tag expiry.", style = label(15.sp))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (paper in carPapers) {
+                val assessed = assessPaper(paper, log.today)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 68.dp).background(Palette.Card, cardShape)
+                        .clickable { editing = paper }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(paper.title, style = label(19.sp, FontWeight.SemiBold, Palette.Text))
+                        val meta = listOfNotNull(paper.kind.label, paper.reference?.let { "Ref: $it" }, paper.note).joinToString(" · ")
+                        Text(meta, style = label(14.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(assessed.detail, style = label(16.sp, FontWeight.Medium, Palette.Text))
+                    StatusText(Status(assessed.state.label, assessed.state.level), 15.sp)
+                    HeaderButton("Delete", Modifier.height(44.dp)) { VehiclePapersStore.delete(paper.id) }
+                }
+            }
+        }
+    }
+
+    if (adding || editing != null) {
+        PaperEditorDialog(
+            carId = carId,
+            initial = editing,
+            onDismiss = { adding = false; editing = null },
+            onSave = { paper ->
+                VehiclePapersStore.save(paper)
+                adding = false
+                editing = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaperEditorDialog(
+    carId: Long,
+    initial: VehiclePaper?,
+    onDismiss: () -> Unit,
+    onSave: (VehiclePaper) -> Unit,
+) {
+    var kind by remember(initial?.id) { mutableStateOf(initial?.kind ?: PaperKind.CompulsoryInsurance) }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title ?: kind.label) }
+    var dateText by remember(initial?.id) {
+        mutableStateOf(
+            initial?.expiryDate?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US)).orEmpty(),
+        )
+    }
+    var reference by remember(initial?.id) { mutableStateOf(initial?.reference.orEmpty()) }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Add vehicle paper" else "Edit vehicle paper") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (k in PaperKind.entries) {
+                        TextButton(onClick = {
+                            if (title == kind.label || title.isBlank()) title = k.label
+                            kind = k
+                        }) {
+                            Text(
+                                k.label.substringBefore(" ("),
+                                fontWeight = if (kind == k) FontWeight.Bold else FontWeight.Normal,
+                                color = if (kind == k) Palette.Amber else Palette.Text,
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Document name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = dateText, onValueChange = { dateText = it; error = null }, label = { Text("Expiry date (DD/MM/YYYY or Thai BE)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Policy / plate / tag number (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note or balance (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Palette.Amber, fontSize = 14.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cleanTitle = title.trim()
+                if (cleanTitle.isEmpty()) {
+                    error = "Enter a document name."
+                    return@TextButton
+                }
+                val parsed = if (dateText.isBlank()) null else parseDate(dateText)
+                if (dateText.isNotBlank() && parsed == null) {
+                    error = "Enter expiry date as DD/MM/YYYY (Thai BE year like 2569 also works)."
+                    return@TextButton
+                }
+                onSave(
+                    VehiclePaper(
+                        id = initial?.id ?: 0L,
+                        carId = carId,
+                        kind = kind,
+                        title = cleanTitle,
+                        expiryEpochDay = parsed?.toEpochDay(),
+                        soonDays = initial?.soonDays ?: kind.defaultSoonDays,
+                        reference = reference.trim().ifBlank { null },
+                        note = note.trim().ifBlank { null },
+                    ),
+                )
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** How much of the service interval is gone. The words beside it carry the same meaning. */

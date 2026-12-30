@@ -259,6 +259,7 @@ object ServiceLog {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun open(context: Context, chosen: Flow<Long>) {
+        VehiclePapersStore.open(context)
         if (::db.isInitialized) return
         db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE, TANK_LITRES).build()
         val now = flow { while (true) { emit(LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
@@ -298,8 +299,15 @@ object ServiceLog {
         ready.await()
         db.withTransaction {
             val cars = dao.currentCars()
-            MaintenanceBackup(cars, dao.allItems(), dao.allRecords(), dao.allOdometers(),
-                _view.value.car?.id?.takeIf { id -> cars.any { it.id == id } } ?: cars.first().id, dao.allFillUps())
+            MaintenanceBackup(
+                cars,
+                dao.allItems(),
+                dao.allRecords(),
+                dao.allOdometers(),
+                _view.value.car?.id?.takeIf { id -> cars.any { it.id == id } } ?: cars.first().id,
+                dao.allFillUps(),
+                VehiclePapersStore.all(),
+            )
         }
     }
 
@@ -320,6 +328,7 @@ object ServiceLog {
             backup.odometers.forEach { dao.insertOdometer(it) }
             dao.insertFillUps(backup.fillUps)
         }
+        VehiclePapersStore.replaceAll(backup.papers)
     }
 
     /** Restores and then runs [then] on the log's own scope, so leaving the screen cannot stop the import between the two. */
@@ -407,7 +416,7 @@ object ServiceLog {
         dao.deleteOdometerOf(id)
         dao.deleteFillUpsOf(id)
         dao.deleteCar(id)
-    }
+    }.also { if (it) VehiclePapersStore.removeForCar(id) }
 
     /**
      * Each change reads the stored car inside its own transaction, and the queue runs them in the order they were made,

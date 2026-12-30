@@ -9,8 +9,13 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.net.toUri
 import apincer.android.dashboard.obd.snapshot
+import kotlin.math.roundToInt
 
-/** Read-only v1 snapshot for the launcher. Reading this provider never starts a connection. */
+/**
+ * Read-only v1 snapshot for Goodmiles Cabin. Reading this provider never starts an OBD connection.
+ * Columns 0..2 (`connection`, `coolant_c`, `atf_c`) are fixed for backwards compatibility;
+ * columns 3+ carry live engine telemetry, tank range, next service due, DTCs, and expiring papers.
+ */
 class TelemetryProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
@@ -31,9 +36,44 @@ class TelemetryProvider : ContentProvider() {
             Link.Connected -> "connected"
             Link.Lost -> "lost"
         }
-        return MatrixCursor(arrayOf("connection", "coolant_c", "atf_c"), 1).apply {
+        val log = ServiceLog.view.value
+        val car = log.car
+        val rangeKm = if (log.economy != null && car?.tankLitres != null) {
+            ((log.economy.average * car.tankLitres) / 10.0).roundToInt() * 10
+        } else {
+            null
+        }
+        val urgentService = log.service.firstOrNull {
+            it.state == ServiceState.Overdue || it.state == ServiceState.Due || it.state == ServiceState.DueSoon
+        }
+        val nextServiceText = urgentService?.let { "${it.name} · ${it.detail}" }
+        val nextServiceOverdue = if (urgentService != null && (urgentService.state == ServiceState.Overdue || urgentService.state == ServiceState.Due)) 1 else 0
+        val urgentPaper = car?.let { urgentPaperSummary(VehiclePapersStore.all(), it.id, log.today) }
+        val expiringPaperText = urgentPaper?.let { "${it.paper.title} · ${it.detail}" }
+        val dtcList = snapshot?.checkEngine?.codes.orEmpty()
+        val milOn = if (snapshot?.checkEngine?.lampOn == true || dtcList.isNotEmpty()) 1 else 0
+
+        return MatrixCursor(COLUMNS, 1).apply {
             // Goodmiles Cabin cannot show that the ATF reading is unconfirmed, so it gets none yet.
-            newRow().add(connection).add(snapshot?.coolantC.readingValue()).add(null)
+            newRow()
+                .add(connection)
+                .add(snapshot?.coolantC.intReading())
+                .add(null)
+                .add(snapshot?.rpm.intReading())
+                .add(snapshot?.speedKmh.intReading())
+                .add(snapshot?.batteryV.doubleReading())
+                .add(snapshot?.boostKpa.intReading())
+                .add(snapshot?.loadPct.intReading())
+                .add(snapshot?.intakeC.intReading())
+                .add(milOn)
+                .add(dtcList.takeIf { it.isNotEmpty() }?.joinToString(","))
+                .add(log.odometer?.km)
+                .add(rangeKm)
+                .add(nextServiceText)
+                .add(nextServiceOverdue)
+                .add(car?.name?.takeIf { it.isNotBlank() })
+                .add(snapshot?.fuelRailPressureMpa.doubleReading())
+                .add(expiringPaperText)
         }
     }
 
@@ -57,10 +97,31 @@ class TelemetryProvider : ContentProvider() {
         return null
     }
 
-    private fun Reading<Int>?.readingValue(): Int? = (this as? Reading.Value)?.value
+    private fun Reading<Int>?.intReading(): Int? = (this as? Reading.Value)?.value
+    private fun Reading<Double>?.doubleReading(): Double? = (this as? Reading.Value)?.value
 
     private companion object {
         const val METHOD_LAUNCHER_FOREGROUND = "launcher_foreground"
+        val COLUMNS = arrayOf(
+            "connection",
+            "coolant_c",
+            "atf_c",
+            "rpm",
+            "speed_kmh",
+            "battery_v",
+            "boost_kpa",
+            "load_pct",
+            "intake_c",
+            "mil_on",
+            "dtc_codes",
+            "odometer_km",
+            "range_km",
+            "next_service",
+            "next_service_overdue",
+            "car_name",
+            "fuel_rail_mpa",
+            "expiring_paper",
+        )
         val launcherPackages = setOf(
             "io.github.thawee.goodmiles.cabin",
             "io.github.thawee.goodmiles.cabin.nightly",

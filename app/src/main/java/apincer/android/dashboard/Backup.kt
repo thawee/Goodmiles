@@ -17,8 +17,10 @@ internal data class MaintenanceBackup(
     val odometers: List<OdometerRow>,
     val activeCarId: Long,
     val fillUps: List<FillUpRow>,
+    val papers: List<VehiclePaper> = emptyList(),
 ) {
-    val counts: String get() = "${cars.size} vehicles, ${items.size} maintenance items, ${records.size} service records, ${odometers.size} odometer readings, ${fillUps.size} fill-ups"
+    val counts: String get() = "${cars.size} vehicles, ${items.size} maintenance items, ${records.size} service records, ${odometers.size} odometer readings, ${fillUps.size} fill-ups" +
+        if (papers.isNotEmpty()) ", ${papers.size} vehicle papers" else ""
 
     fun validate() {
         require(cars.isNotEmpty() && cars.size <= 100) { "Backup must contain 1–100 vehicles." }
@@ -65,6 +67,13 @@ internal data class MaintenanceBackup(
             require(it.carId in carIds && it.km in 0..MAX_KM && it.centilitres in 1..MAX_CENTILITRES && (it.costThb == null || it.costThb in 1..MAX_COST_THB) && (it.grade == null || (it.grade.isNotBlank() && it.grade.length <= 40))) { "Backup contains an invalid fill-up." }
             day(it.epochDay); day(it.savedDay)
         }
+        require(papers.size <= 1_000) { "Backup contains too many vehicle papers." }
+        if (papers.isNotEmpty()) ids(papers.map { it.id })
+        papers.forEach {
+            require(it.carId in carIds && it.title.isNotBlank() && it.title.length <= 120 && it.soonDays in 0..365) { "Backup contains an invalid vehicle paper." }
+            it.expiryEpochDay?.let(::day)
+            text(it.reference, 80); text(it.note, 300)
+        }
     }
 }
 
@@ -105,7 +114,21 @@ internal object BackupCodec {
         "odometers" to backup.odometers.map { mapOf("id" to it.id, "carId" to it.carId, "epochDay" to it.epochDay, "km" to it.km, "savedDay" to it.savedDay) },
         // Fuel type and price are written only when entered, so a fill-up without them is written as in 0.7.0.
         "fillUps" to backup.fillUps.map { mapOf("id" to it.id, "carId" to it.carId, "epochDay" to it.epochDay, "km" to it.km, "centilitres" to it.centilitres, "full" to it.full, "savedDay" to it.savedDay) + listOfNotNull(it.grade?.let { g -> "grade" to g }, it.costThb?.let { c -> "costThb" to c }) },
-    )
+    ).apply {
+        if (backup.papers.isNotEmpty()) {
+            put(
+                "papers",
+                backup.papers.map { p ->
+                    mapOf("id" to p.id, "carId" to p.carId, "kind" to p.kind.name, "title" to p.title, "soonDays" to p.soonDays) +
+                        listOfNotNull(
+                            p.expiryEpochDay?.let { d -> "expiryEpochDay" to d },
+                            p.reference?.let { r -> "reference" to r },
+                            p.note?.let { n -> "note" to n },
+                        )
+                },
+            )
+        }
+    }
 
     fun decode(input: InputStream): MaintenanceBackup {
         // Read one byte beyond the limit; never allocate an unbounded file from a document provider.
@@ -133,8 +156,8 @@ internal object BackupCodec {
     }
 
     fun fromTree(root: Map<String, Any?>): MaintenanceBackup {
-        // Backups made before fill-ups have no fillUps list.
-        root.fields("format", "version", "activeCarId", "cars", "items", "records", "odometers", optional = setOf("fillUps"))
+        // Backups made before fill-ups or vehicle papers omit those lists.
+        root.fields("format", "version", "activeCarId", "cars", "items", "records", "odometers", optional = setOf("fillUps", "papers"))
         require(root.string("format") == "goodmiles-maintenance" && root.number("version") == VERSION.toLong()) { "Unsupported backup format or version." }
         return MaintenanceBackup(
             root.rows("cars").map { row ->
@@ -158,6 +181,19 @@ internal object BackupCodec {
                 // Fill-ups made before fuel type and price have neither field.
                 row.fields("id", "carId", "epochDay", "km", "centilitres", "full", "savedDay", optional = setOf("grade", "costThb"))
                 FillUpRow(row.number("id"), row.number("carId"), row.number("epochDay"), row.int("km"), row.int("centilitres"), row.boolean("full"), row.number("savedDay"), row.optionalString("grade"), row.optionalInt("costThb"))
+            } else emptyList(),
+            if ("papers" in root) root.rows("papers").map { row ->
+                row.fields("id", "carId", "kind", "title", "soonDays", optional = setOf("expiryEpochDay", "reference", "note"))
+                VehiclePaper(
+                    id = row.number("id"),
+                    carId = row.number("carId"),
+                    kind = runCatching { PaperKind.valueOf(row.string("kind")) }.getOrDefault(PaperKind.Other),
+                    title = row.string("title"),
+                    expiryEpochDay = row.optionalNumber("expiryEpochDay"),
+                    soonDays = row.int("soonDays"),
+                    reference = row.optionalString("reference"),
+                    note = row.optionalString("note"),
+                )
             } else emptyList(),
         )
     }
@@ -214,7 +250,7 @@ internal object BackupCodec {
     private fun Map<String, Any?>.rows(name: String): List<Map<String, Any?>> = (get(name) as? List<*>)?.map { it.obj() } ?: error("Expected a list for $name.")
     private fun Map<String, Any?>.string(name: String): String = get(name) as? String ?: error("Expected text for $name.")
     private fun Map<String, Any?>.optionalString(name: String): String? = get(name)?.let { it as? String ?: error("Expected text for $name.") }
-    private fun Map<String, Any?>.number(name: String): Long = get(name) as? Long ?: error("Expected a number for $name.")
+    private fun Map<String, Any?>.number(name: String): Long = (get(name) as? Long) ?: (get(name) as? Int)?.toLong() ?: error("Expected a number for $name.")
     private fun Map<String, Any?>.optionalNumber(name: String): Long? = get(name)?.let { number(name) }
     private fun Map<String, Any?>.int(name: String): Int = number(name).let { require(it in Int.MIN_VALUE..Int.MAX_VALUE) { "Number for $name is out of range." }; it.toInt() }
     private fun Map<String, Any?>.optionalInt(name: String): Int? = get(name)?.let { int(name) }
