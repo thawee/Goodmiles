@@ -1,6 +1,7 @@
 package apincer.android.dashboard
 
 import java.time.LocalDate
+import java.util.Locale
 import kotlin.math.abs
 
 internal data class CompanionFillUpDraft(
@@ -31,6 +32,18 @@ internal data class CompanionSyncBatch(
  * directly unit-testable on the JVM without Android stubs.
  */
 internal object CompanionSync {
+    /** The longest item name a backup accepts. */
+    private const val MAX_ITEM_NAME = 200
+
+    /** The names Companion offers before it has imported the van's own list, where they differ from Goodmiles's names. */
+    private val COMPANION_NAMES = mapOf("engine oil & filter" to "Engine oil", "atf fluid" to "Gearbox fluid")
+
+    /** The item a phone record belongs to, or null when the car has none. Never a guess: a wrong item restarts its reminder. */
+    fun matchItem(items: List<ItemRow>, name: String): ItemRow? {
+        fun named(wanted: String) = items.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+        return named(name) ?: COMPANION_NAMES[name.lowercase(Locale.ROOT)]?.let(::named)
+    }
+
     @Suppress("UNCHECKED_CAST")
     fun parse(json: String): CompanionSyncBatch {
         val root = TinyJson.parseObject(json)
@@ -55,7 +68,7 @@ internal object CompanionSync {
                 .orEmpty()
                 .mapNotNull { it as? Map<String, Any?> }
                 .mapNotNull { s ->
-                    val name = (s["itemName"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val name = (s["itemName"] as? String)?.trim()?.take(MAX_ITEM_NAME)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     val km = (s["km"] as? Number)?.toInt() ?: return@mapNotNull null
                     CompanionServiceDraft(
                         itemName = name,
@@ -99,23 +112,21 @@ internal object CompanionSync {
         var addedServices = 0
         for (s in batch.services) {
             if (s.km !in 1..MAX_KM || s.itemName.isBlank()) continue
-            val matchedItem =
-                itemsByCar.firstOrNull { it.name.equals(s.itemName, ignoreCase = true) }
-                    ?: itemsByCar.firstOrNull { it.name.contains(s.itemName, ignoreCase = true) }
-                    ?: itemsByCar.firstOrNull()
-                    ?: continue
-            val dup = existingRecords.any { it.itemId == matchedItem.id && it.km == s.km && it.epochDay == s.epochDay }
+            val matchedItem = matchItem(itemsByCar, s.itemName)
+            val dup = matchedItem != null && existingRecords.any { it.itemId == matchedItem.id && it.km == s.km && it.epochDay == s.epochDay }
             if (dup) continue
             val noteCombined =
-                if (!matchedItem.name.equals(s.itemName, ignoreCase = true)) {
+                if (matchedItem != null && !matchedItem.name.equals(s.itemName, ignoreCase = true)) {
                     listOfNotNull(s.itemName, s.notes).joinToString(" — ")
                 } else {
                     s.notes
                 }
             val ok =
-                ServiceLog.recordService(
+                ServiceLog.recordServiceNamed(
+                    carId,
+                    matchedItem?.name ?: s.itemName,
                     RecordRow(
-                        itemId = matchedItem.id,
+                        itemId = matchedItem?.id ?: 0,
                         epochDay = s.epochDay,
                         km = s.km,
                         kind = RecordKind.Service,

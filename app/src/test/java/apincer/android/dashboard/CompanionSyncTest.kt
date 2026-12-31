@@ -1,6 +1,7 @@
 package apincer.android.dashboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CompanionSyncTest {
@@ -27,5 +28,22 @@ class CompanionSyncTest {
         assertEquals("Engine oil", batch.services[0].itemName)
         assertEquals(152450, batch.services[0].km)
         assertEquals("Hyundai Service", batch.services[0].workshop)
+    }
+
+    private val items = CarRow.H1.serviceItems.mapIndexed { i, name -> ItemRow(id = i + 1L, carId = 1, name = name, position = i) }
+
+    @Test
+    fun matchesTheCarsOwnNamesAndCompanionsDefaults() {
+        assertEquals("Engine oil", CompanionSync.matchItem(items, "engine OIL")?.name)
+        assertEquals("Engine oil", CompanionSync.matchItem(items, "Engine oil & filter")?.name)
+        assertEquals("Gearbox fluid", CompanionSync.matchItem(items, "ATF fluid")?.name)
+    }
+
+    @Test
+    fun neverGuessesAnItemForAnUnknownService() {
+        for (name in listOf("Wiper blades", "oil", "filter", "Tire")) assertNull(name, CompanionSync.matchItem(items, name))
+        val withoutAirFilter = items.filter { it.name != "Air filter" }
+        assertNull(CompanionSync.matchItem(withoutAirFilter, "Air filter"))
+        assertNull(CompanionSync.matchItem(items.filter { it.name != "Gearbox fluid" }, "ATF fluid"))
     }
 }

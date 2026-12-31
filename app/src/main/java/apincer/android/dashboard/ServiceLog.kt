@@ -145,6 +145,7 @@ interface ServiceDao {
     @Query("SELECT DISTINCT itemId FROM record") suspend fun itemsWithRecords(): List<Long>
     @Query("DELETE FROM item WHERE id IN (:ids)") suspend fun deleteItems(ids: List<Long>)
     @Query("UPDATE item SET position = :position WHERE id = :id") suspend fun setPosition(id: Long, position: Int)
+    @Insert suspend fun insertItem(item: ItemRow): Long
     @Insert suspend fun insertItems(items: List<ItemRow>)
     @Insert suspend fun insertRecords(records: List<RecordRow>)
     @Update suspend fun updateRecord(row: RecordRow)
@@ -252,15 +253,17 @@ object ServiceLog {
     val view: StateFlow<ServiceView> = _view
     private val edits = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val ready = CompletableDeferred<Unit>()
+    private lateinit var chosen: StateFlow<Long>
 
     /**
      * [chosen] is the car id kept in preferences. The view shows that car, or the first one when it no longer exists, and
      * every write takes its car from the view the form showed, never from the current choice.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun open(context: Context, chosen: Flow<Long>) {
+    fun open(context: Context, chosen: StateFlow<Long>) {
         VehiclePapersStore.open(context)
         if (::db.isInitialized) return
+        this.chosen = chosen
         db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE, TANK_LITRES).build()
         val now = flow { while (true) { emit(LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
         scope.launch {
@@ -304,7 +307,8 @@ object ServiceLog {
                 dao.allItems(),
                 dao.allRecords(),
                 dao.allOdometers(),
-                _view.value.car?.id?.takeIf { id -> cars.any { it.id == id } } ?: cars.first().id,
+                // Not from the view, which is still empty right after the app starts.
+                chosen.value.takeIf { id -> cars.any { it.id == id } } ?: cars.first().id,
                 dao.allFillUps(),
                 VehiclePapersStore.all(),
             )
@@ -341,6 +345,19 @@ object ServiceLog {
     suspend fun recordService(row: RecordRow) = write {
         dao.insertRecords(listOf(row))
         raiseOdometer(row)
+    }
+
+    /**
+     * Saves one service under the car's item called [name]. An item the car does not have yet is added without a
+     * schedule in the same write, so the service is kept and no other item's reminder restarts.
+     */
+    suspend fun recordServiceNamed(carId: Long, name: String, row: RecordRow) = write {
+        val items = dao.currentItems(carId)
+        val itemId = items.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+            ?: dao.insertItem(ItemRow(carId = carId, name = name, position = (items.maxOfOrNull { it.position } ?: -1) + 1))
+        val saved = row.copy(itemId = itemId)
+        dao.insertRecords(listOf(saved))
+        raiseOdometer(saved)
     }
 
     /** Replaces a saved record, raising the odometer the same way. The save date moves to today for the clock-reset check. */

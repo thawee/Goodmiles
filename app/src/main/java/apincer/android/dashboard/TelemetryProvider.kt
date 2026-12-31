@@ -19,7 +19,11 @@ import kotlinx.coroutines.runBlocking
  * columns 3+ carry live engine telemetry, tank range, next service due, DTCs, and expiring papers.
  */
 class TelemetryProvider : ContentProvider() {
-    override fun onCreate(): Boolean = true
+    /** Goodmiles Cabin can call before the app was opened; without the saved state a sync would wait for the log forever. */
+    override fun onCreate(): Boolean {
+        context?.let(Dashboard::load)
+        return true
+    }
 
     override fun query(
         uri: Uri,
