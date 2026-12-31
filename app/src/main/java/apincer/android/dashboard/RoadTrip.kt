@@ -42,6 +42,16 @@ fun distanceSinceRefuel(carId: Long, fillUps: List<FillUpRow>, odometer: Odomete
         "Manual mileage as of ${dayText(date)}." + if (date < today) " Update mileage for today's distance." else " Update after driving.")
 }
 
+/** A partial top-up does not establish a full tank. Never publish yesterday's manual mileage as live range. */
+fun ServiceView.remainingRangeKm(): Int? {
+    val vehicle = car ?: return null
+    if (today == null || odometer?.epochDay != today.toEpochDay()) return null
+    val latest = fillUps.filter { it.carId == vehicle.id }.maxWithOrNull(compareBy({ it.epochDay }, { it.id }))
+    if (latest?.full != true) return null
+    val distance = distanceSinceRefuel(vehicle.id, fillUps, odometer, today)
+    return estimatedRangeKm(vehicle.tankLitres, economy?.average, distance.distanceKm)
+}
+
 /** Rough remaining range from tank capacity, average fill-up economy and distance driven since the last refuel. */
 fun estimatedRangeKm(tankLitres: Int?, avgKmL: Double?, distanceSinceRefuelKm: Int?): Int? {
     if (tankLitres == null || tankLitres !in CarRow.TANK_RANGE) return null

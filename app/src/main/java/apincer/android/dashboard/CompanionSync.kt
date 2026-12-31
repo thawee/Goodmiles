@@ -2,7 +2,8 @@ package apincer.android.dashboard
 
 import java.time.LocalDate
 import java.util.Locale
-import kotlin.math.abs
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class CompanionFillUpDraft(
     val epochDay: Long,
@@ -10,6 +11,7 @@ internal data class CompanionFillUpDraft(
     val centilitres: Int,
     val full: Boolean,
     val costThb: Int?,
+    val id: Long? = null,
 )
 
 internal data class CompanionServiceDraft(
@@ -19,11 +21,13 @@ internal data class CompanionServiceDraft(
     val costThb: Int?,
     val workshop: String?,
     val notes: String?,
+    val id: Long? = null,
 )
 
 internal data class CompanionSyncBatch(
     val fillUps: List<CompanionFillUpDraft>,
     val services: List<CompanionServiceDraft>,
+    val receipts: Boolean = false,
 )
 
 /**
@@ -56,6 +60,7 @@ internal object CompanionSync {
                     val km = (f["km"] as? Number)?.toInt() ?: return@mapNotNull null
                     val cl = (f["centilitres"] as? Number)?.toInt() ?: return@mapNotNull null
                     CompanionFillUpDraft(
+                        id = (f["id"] as? Number)?.toLong(),
                         epochDay = (f["epochDay"] as? Number)?.toLong() ?: today,
                         km = km,
                         centilitres = cl,
@@ -71,6 +76,7 @@ internal object CompanionSync {
                     val name = (s["itemName"] as? String)?.trim()?.take(MAX_ITEM_NAME)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     val km = (s["km"] as? Number)?.toInt() ?: return@mapNotNull null
                     CompanionServiceDraft(
+                        id = (s["id"] as? Number)?.toLong(),
                         itemName = name,
                         epochDay = (s["epochDay"] as? Number)?.toLong() ?: today,
                         km = km,
@@ -79,63 +85,69 @@ internal object CompanionSync {
                         notes = (s["notes"] as? String)?.trim()?.ifEmpty { null },
                     )
                 }
-        return CompanionSyncBatch(fillUps, services)
+        return CompanionSyncBatch(fillUps, services, root["receipts"] == true)
     }
 
-    suspend fun apply(json: String): String {
-        val batch = parse(json)
-        val snapshot = ServiceLog.backup()
-        val carId = snapshot.activeCarId
-        val existingFills = snapshot.fillUps.filter { it.carId == carId }
-        val itemsByCar = snapshot.items.filter { it.carId == carId }
-        val existingRecords = snapshot.records
+    private val syncLock = Mutex()
 
+    // A second request after a Wi-Fi timeout must see the first request's committed rows.
+    suspend fun apply(json: String): String = syncLock.withLock {
+        merge(parse(json), ServiceLog.backup(), ServiceLog::addFillUp, ServiceLog::recordServiceNamed)
+    }
+
+    internal suspend fun merge(
+        batch: CompanionSyncBatch,
+        snapshot: MaintenanceBackup,
+        saveFill: suspend (FillUpRow) -> Boolean,
+        saveService: suspend (Long, String, RecordRow) -> Boolean,
+    ): String {
+        val carId = snapshot.activeCarId
+        val fills = snapshot.fillUps.filter { it.carId == carId }.groupBy { it.km }.toMutableMap()
+        val items = snapshot.items.filter { it.carId == carId }
+        val services = snapshot.records.filter { it.kind == RecordKind.Service }.groupBy { it.itemId }
+        val saved = mutableSetOf<Pair<String, RecordRow>>()
+        val acceptedFills = mutableSetOf<Long>()
+        val acceptedServices = mutableSetOf<Long>()
         var addedFills = 0
+        var addedServices = 0
+        val days = LocalDate.of(1, 1, 1).toEpochDay()..LocalDate.of(9999, 12, 31).toEpochDay()
         for (f in batch.fillUps) {
-            if (f.km !in 1..MAX_KM || f.centilitres !in 1..MAX_CENTILITRES) continue
-            val dup = existingFills.any { it.km == f.km && abs(it.centilitres - f.centilitres) <= 5 }
-            if (dup) continue
-            val ok =
-                ServiceLog.addFillUp(
-                    FillUpRow(
-                        carId = carId,
-                        epochDay = f.epochDay,
-                        km = f.km,
-                        centilitres = f.centilitres,
-                        full = f.full,
-                        costThb = f.costThb?.takeIf { it in 1..MAX_COST_THB },
-                    ),
-                )
-            if (ok) addedFills++
+            if (f.km !in 1..MAX_KM || f.centilitres !in 1..MAX_CENTILITRES || f.epochDay !in days ||
+                (f.costThb != null && f.costThb !in 1..MAX_COST_THB)) continue
+            val row = FillUpRow(carId = carId, epochDay = f.epochDay, km = f.km,
+                centilitres = f.centilitres, full = f.full, costThb = f.costThb)
+            val existing = fills[f.km].orEmpty()
+            if (existing.isEmpty()) {
+                if (!saveFill(row)) continue
+                fills[f.km] = listOf(row)
+                addedFills++
+            } else if (existing.none { it.epochDay == row.epochDay && it.centilitres == row.centilitres &&
+                    it.full == row.full && it.costThb == row.costThb }) continue
+            f.id?.let(acceptedFills::add)
         }
 
-        var addedServices = 0
         for (s in batch.services) {
-            if (s.km !in 1..MAX_KM || s.itemName.isBlank()) continue
-            val matchedItem = matchItem(itemsByCar, s.itemName)
-            val dup = matchedItem != null && existingRecords.any { it.itemId == matchedItem.id && it.km == s.km && it.epochDay == s.epochDay }
-            if (dup) continue
-            val noteCombined =
-                if (matchedItem != null && !matchedItem.name.equals(s.itemName, ignoreCase = true)) {
-                    listOfNotNull(s.itemName, s.notes).joinToString(" — ")
-                } else {
-                    s.notes
-                }
-            val ok =
-                ServiceLog.recordServiceNamed(
-                    carId,
-                    matchedItem?.name ?: s.itemName,
-                    RecordRow(
-                        itemId = matchedItem?.id ?: 0,
-                        epochDay = s.epochDay,
-                        km = s.km,
-                        kind = RecordKind.Service,
-                        workshop = s.workshop?.take(200),
-                        costThb = s.costThb?.takeIf { it >= 0 },
-                        notes = noteCombined?.take(1000),
-                    ),
-                )
-            if (ok) addedServices++
+            if (s.km !in 1..MAX_KM || s.itemName.isBlank() || s.epochDay !in days || (s.costThb ?: 0) < 0) continue
+            val item = matchItem(items, s.itemName)
+            val name = item?.name ?: s.itemName
+            val notes = if (!name.equals(s.itemName, ignoreCase = true)) {
+                listOfNotNull(s.itemName, s.notes).joinToString(" — ")
+            } else s.notes
+            val row = RecordRow(itemId = item?.id ?: 0, epochDay = s.epochDay, km = s.km,
+                kind = RecordKind.Service, workshop = s.workshop, costThb = s.costThb, notes = notes)
+            val key = name.lowercase(Locale.ROOT) to row
+            val existing = services[row.itemId].orEmpty().filter { it.km == s.km && it.epochDay == s.epochDay }
+            if (existing.isNotEmpty()) {
+                if (existing.none { it.copy(id = 0, savedDay = row.savedDay) == row }) continue
+            } else if (key !in saved) {
+                if (!saveService(carId, name, row)) continue
+                saved.add(key)
+                addedServices++
+            }
+            s.id?.let(acceptedServices::add)
+        }
+        if (batch.receipts) {
+            return """{"acceptedFills":$acceptedFills,"acceptedServices":$acceptedServices}"""
         }
         return "Synced $addedFills fill-up(s) and $addedServices service record(s) into Goodmiles"
     }

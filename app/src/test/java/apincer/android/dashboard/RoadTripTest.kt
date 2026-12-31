@@ -86,6 +86,15 @@ class RoadTripTest {
         assertNull(distance(current = odo(day = today.plusDays(1))).distanceKm)
     }
 
+    @Test fun publishedRangeRequiresCurrentMileageAndFullFill() {
+        val log = ServiceView(car = CarRow.H1.copy(id = 1), today = today, odometer = odo(1240),
+            fillUps = listOf(fill()), economy = FuelEconomy(listOf(Tank(1, 500, 5000))))
+        assertEquals(510, log.remainingRangeKm())
+        assertNull(log.copy(fillUps = listOf(fill(), fill(id = 2, full = false))).remainingRangeKm())
+        assertNull(log.copy(today = today.plusDays(1)).remainingRangeKm())
+        assertNull(log.copy(odometer = null).remainingRangeKm())
+    }
+
     @Test fun estimatedRangeUsesTankSizeEconomyAndDistanceDriven() {
         assertEquals(510, estimatedRangeKm(75, 10.0, 240))
         assertEquals(0, estimatedRangeKm(75, 10.0, 900))

@@ -96,7 +96,7 @@ import apincer.android.dashboard.ThemeMode
 import apincer.android.dashboard.averageText
 import apincer.android.dashboard.distanceSinceRefuel
 import apincer.android.dashboard.distanceText
-import apincer.android.dashboard.estimatedRangeKm
+import apincer.android.dashboard.remainingRangeKm
 import apincer.android.dashboard.timeText
 import apincer.android.dashboard.engineStopped
 import apincer.android.dashboard.faultStatus
@@ -590,12 +590,14 @@ private fun ColumnScope.Fuel(s: Snapshot, adding: Boolean, onAdding: (Boolean) -
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Distance since refuel: ${distance?.distanceKm?.let { "%,d km".format(Locale.US, it) } ?: "--"}", style = label(20.sp))
-                    val range = estimatedRangeKm(log.car?.tankLitres, log.economy?.average, distance?.distanceKm)
+                    val range = log.remainingRangeKm()
                     if (range != null) {
                         Text(
                             "Estimated range: about %,d km left (%d L tank)".format(Locale.US, range, log.car!!.tankLitres!!),
                             style = label(17.sp, FontWeight.SemiBold, Palette.Text),
                         )
+                    } else if (log.fillUps.firstOrNull()?.full == false) {
+                        Text("Range unavailable after a partial fill. Log the next full tank.", style = label(16.sp))
                     }
                     Text(distance?.detail ?: "Loading vehicle mileage…", style = label(16.sp))
                 }

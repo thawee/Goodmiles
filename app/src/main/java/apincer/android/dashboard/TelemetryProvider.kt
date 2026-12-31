@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.net.toUri
 import apincer.android.dashboard.obd.snapshot
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -44,11 +43,7 @@ class TelemetryProvider : ContentProvider() {
         }
         val log = ServiceLog.view.value
         val car = log.car
-        val rangeKm = if (log.economy != null && car?.tankLitres != null) {
-            ((log.economy.average * car.tankLitres) / 10.0).roundToInt() * 10
-        } else {
-            null
-        }
+        val rangeKm = log.remainingRangeKm()
         val urgentService = log.service.firstOrNull {
             it.state == ServiceState.Overdue || it.state == ServiceState.Due || it.state == ServiceState.DueSoon
         }

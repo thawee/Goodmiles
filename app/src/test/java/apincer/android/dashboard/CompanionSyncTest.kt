@@ -6,6 +6,22 @@ import org.junit.Test
 
 class CompanionSyncTest {
     @Test
+    fun receiptIncludesOnlyCommittedAndIdenticalRecords() = kotlinx.coroutines.runBlocking {
+        val json = """{"receipts":true,"fillUps":[
+            {"id":11,"km":100,"epochDay":20000,"centilitres":5000},
+            {"id":12,"km":100,"epochDay":20000,"centilitres":5001},
+            {"id":13,"km":200,"epochDay":20001,"centilitres":4000},
+            {"id":14,"km":0,"epochDay":20002,"centilitres":1}],
+            "services":[{"id":11,"km":100,"itemName":"Oil"},{"id":15,"km":200,"itemName":"ATF"}]}"""
+        val backup = MaintenanceBackup(listOf(CarRow.H1.copy(id = 1)), emptyList(), emptyList(), emptyList(), 1,
+            listOf(FillUpRow(1, 1, 20000, 100, 5000, true)))
+        var writes = 0
+        val reply = CompanionSync.merge(CompanionSync.parse(json), backup, { writes++; false }, { _, name, _ -> name == "ATF" })
+        assertEquals(1, writes)
+        assertEquals("""{"acceptedFills":[11],"acceptedServices":[15]}""", reply)
+    }
+
+    @Test
     fun parsesFillUpsAndServiceRecordsFromCompanionJson() {
         val json =
             """
