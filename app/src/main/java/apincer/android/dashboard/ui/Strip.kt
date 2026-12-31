@@ -95,7 +95,13 @@ fun Strip(s: Snapshot, place: StripPlace, modifier: Modifier = Modifier, onOpen:
             if (!place.bottom) block()
             if (s.demo || status != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (s.demo) Pill("Demo", Palette.CardRaised, Palette.Text, Palette.Muted)
-                status?.let { if (it.level == Level.Fault) Pill(it.text, Palette.Amber, Palette.Background, Palette.Amber) else Pill(it.text, Palette.CardRaised, Palette.Text, Palette.Muted) }
+                status?.let {
+                    when (it.level) {
+                        Level.Fault -> Pill(it.text, Palette.Amber, Palette.Background, Palette.Amber)
+                        Level.Notice -> Pill(it.text, Palette.CardRaised, Palette.Amber, Palette.Amber)
+                        Level.Quiet -> Pill(it.text, Palette.CardRaised, Palette.Text, Palette.Muted)
+                    }
+                }
             }
             if (place.bottom) block()
         }

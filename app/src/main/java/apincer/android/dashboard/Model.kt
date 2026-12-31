@@ -84,6 +84,8 @@ data class Snapshot(
     val alerts: Map<EngineLimit, Double> = emptyMap(),
     val ecuVoltageV: Reading<Double> = Reading.NotReported,
     val fuelRailPressureMpa: Reading<Double> = Reading.NotReported,
+    /** Elapsed continuous-driving minutes while a coffee break reminder is due; null otherwise. */
+    val breakDueMinutes: Int? = null,
 )
 
 /** Ignition on with the engine off: the van then reports 100 % engine load, which is not a fault. */
@@ -266,6 +268,7 @@ fun faultStatus(s: Snapshot): Status? {
     s.overLimitKmh?.let { return Status("Over $it km/h", Level.Fault) }
     EngineLimit.entries.firstOrNull { it in s.alerts }?.let { return Status(it.status(s.alerts.getValue(it)), Level.Fault) }
     if (s.checkEngine?.lampOn == true) return Status("Check engine", Level.Fault)
+    s.breakDueMinutes?.let { return Status(breakStatusText(it), Level.Notice) }
     return null
 }
 

@@ -6,6 +6,7 @@ enum class Scenario(val label: String) {
     Driving("Driving"),
     OverSpeed("Driving at 108 km/h"),
     Climbing("Climbing a long hill"),
+    CoffeeBreak("Coffee break due (2 h)"),
     Connecting("Connecting"),
     ConnectionLost("Vehicle connection lost"),
     CheckEngine("Check engine on"),
@@ -20,6 +21,7 @@ enum class Scenario(val label: String) {
             speedKmh = Reading.Value(54), rpm = Reading.Value(2900), coolantC = Reading.Value(97), atfC = Reading.Value(101),
             manifoldKpa = Reading.Value(178), baroKpa = Reading.Value(92), outsideC = Reading.Value(24), loadPct = Reading.Value(94), coolantRising = true, atfRising = true,
         )
+        CoffeeBreak -> Driving.snapshot().copy(breakDueMinutes = 125)
         Connecting -> parked.offline(Link.Connecting)
         ConnectionLost -> parked.copy(moving = true).offline(Link.Lost)
         CheckEngine -> parked.copy(checkEngine = CheckEngine(lampOn = true, codes = listOf("P0401", "P0299")))

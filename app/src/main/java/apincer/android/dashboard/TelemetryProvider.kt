@@ -54,6 +54,9 @@ class TelemetryProvider : ContentProvider() {
         val expiringPaperText = urgentPaper?.let { "${it.paper.title} · ${it.detail}" }
         val dtcList = snapshot?.checkEngine?.codes.orEmpty()
         val milOn = if (snapshot?.checkEngine?.lampOn == true || dtcList.isNotEmpty()) 1 else 0
+        val breakWatch = Dashboard.breakWatch.value
+        val continuousDriveMin = (breakWatch.drivingMs / 60_000L).toInt()
+        val breakDue = if (breakWatch.dueMinutes(Dashboard.breakSetting.value, System.currentTimeMillis()) != null) 1 else 0
 
         return MatrixCursor(COLUMNS, 1).apply {
             // Goodmiles Cabin cannot show that the ATF reading is unconfirmed, so it gets none yet.
@@ -76,6 +79,8 @@ class TelemetryProvider : ContentProvider() {
                 .add(car?.name?.takeIf { it.isNotBlank() })
                 .add(snapshot?.fuelRailPressureMpa.doubleReading())
                 .add(expiringPaperText)
+                .add(continuousDriveMin)
+                .add(breakDue)
         }
     }
 
@@ -103,6 +108,21 @@ class TelemetryProvider : ContentProvider() {
                 }.getOrNull() ?: return null
                 return Bundle().apply { putByteArray("json", bytes) }
             }
+            METHOD_SNOOZE_BREAK -> {
+                context?.let { Dashboard.snoozeBreak(it) }
+                return Bundle.EMPTY
+            }
+            METHOD_RESET_BREAK -> {
+                context?.let { Dashboard.resetBreak(it) }
+                return Bundle.EMPTY
+            }
+            METHOD_APPLY_COMPANION_ENTRIES -> {
+                val payload = arg?.takeIf { it.isNotBlank() } ?: return null
+                val message = runCatching {
+                    runBlocking(Dispatchers.IO) { CompanionSync.apply(payload) }
+                }.getOrNull() ?: return null
+                return Bundle().apply { putString("message", message) }
+            }
         }
         return null
     }
@@ -113,6 +133,9 @@ class TelemetryProvider : ContentProvider() {
     private companion object {
         const val METHOD_LAUNCHER_FOREGROUND = "launcher_foreground"
         const val METHOD_MAINTENANCE_BACKUP = "maintenance_backup"
+        const val METHOD_SNOOZE_BREAK = "snooze_break"
+        const val METHOD_RESET_BREAK = "reset_break"
+        const val METHOD_APPLY_COMPANION_ENTRIES = "apply_companion_entries"
         val COLUMNS = arrayOf(
             "connection",
             "coolant_c",
@@ -132,6 +155,8 @@ class TelemetryProvider : ContentProvider() {
             "car_name",
             "fuel_rail_mpa",
             "expiring_paper",
+            "continuous_drive_min",
+            "break_due",
         )
         val launcherPackages = setOf(
             "io.github.thawee.goodmiles.cabin",

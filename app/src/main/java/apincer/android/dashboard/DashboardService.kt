@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -92,6 +93,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         lifecycleScope.launch { Dashboard.hideOverLauncher.drop(1).collect { Dashboard.saveHideOverLauncher(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.speedWarning.drop(1).collect { Dashboard.saveSpeedWarning(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.engineWarnings.drop(1).collect { Dashboard.saveEngineWarnings(this@DashboardService, it) } }
+        lifecycleScope.launch { Dashboard.breakSetting.drop(1).collect { Dashboard.saveBreakSetting(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.chime.drop(1).collect { Dashboard.saveChime(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.speedSource.drop(1).collect { Dashboard.saveSpeedSource(this@DashboardService, it) } }
         lifecycleScope.launch { Dashboard.themeMode.drop(1).collect { Dashboard.saveThemeMode(this@DashboardService, it); Dashboard.refreshDay() } }
@@ -101,12 +103,17 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
         lifecycleScope.launch {
             var saved = Dashboard.trip.value
             var savedTracked = Dashboard.tracked.value
+            var savedBreak = Dashboard.breakWatch.value
             while (true) {
                 delay(TRIP_SAVE_MS)
                 val trip = Dashboard.trip.value
+                val tracked = Dashboard.tracked.value
+                val breakWatch = Dashboard.breakWatch.value
                 if (trip != saved) Dashboard.saveTrip(this@DashboardService, trip)
-                if (Dashboard.tracked.value != savedTracked) Dashboard.saveTracked(this@DashboardService, Dashboard.tracked.value)
-                savedTracked = Dashboard.tracked.value
+                if (tracked != savedTracked) Dashboard.saveTracked(this@DashboardService, tracked)
+                if (breakWatch != savedBreak) Dashboard.saveBreakWatch(this@DashboardService, breakWatch)
+                savedTracked = tracked
+                savedBreak = breakWatch
                 saved = trip
             }
         }
@@ -121,23 +128,33 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
             var engine = EngineLimit.entries.associateWith { LimitWatch() }
             var coolant = RiseWatch()
             var atf = RiseWatch()
+            var breakAlerted = false
             while (true) {
                 val now = SystemClock.elapsedRealtime()
+                val wallNow = System.currentTimeMillis()
                 val readings = Dashboard.read(now)
                 val step = now - last
                 last = now
-                if (!readings.demo) {
-                    Dashboard.trip.update { it.next(readings.speedKmh, step, System.currentTimeMillis()) }
+                val breakDue = if (!readings.demo) {
+                    Dashboard.trip.update { it.next(readings.speedKmh, step, wallNow) }
                     Dashboard.tracked.update { it.next(ServiceLog.view.value.odometer?.id, readings.speedKmh, step) }
+                    val nextBreak = Dashboard.breakWatch.updateAndGet { it.next(readings.speedKmh, step, wallNow) }
+                    nextBreak.dueMinutes(Dashboard.breakSetting.value, wallNow)
+                } else {
+                    readings.breakDueMinutes
                 }
                 val setting = Dashboard.speedWarning.value
                 val next = watch.next((readings.speedKmh as? Reading.Value)?.value?.toDouble(), setting.limit?.toDouble(), SPEED_RULE, now)
                 val limits = Dashboard.engineWarnings.value
                 val nextEngine = engine.mapValues { (limit, w) -> w.next(limit.value(readings), limits[limit]?.limit, limit.rule, now) }
-                val started = next.warning && !watch.warning || nextEngine.any { (limit, w) -> w.warning && !engine.getValue(limit).warning }
+                val liveBreakDue = !readings.demo && breakDue != null
+                val started = next.warning && !watch.warning ||
+                    nextEngine.any { (limit, w) -> w.warning && !engine.getValue(limit).warning } ||
+                    (liveBreakDue && !breakAlerted)
                 if (started && Dashboard.chime.value) Chime.play()
                 watch = next
                 engine = nextEngine
+                breakAlerted = liveBreakDue
                 // Ignition on before a start, or heat soak once parked, is no climb.
                 coolant = if (readings.engineStopped) RiseWatch() else coolant.next(readings.coolantC, now)
                 atf = if (readings.engineStopped) RiseWatch() else atf.next(readings.atfC, now)
@@ -147,6 +164,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                     alerts = nextEngine.filterValues { it.warning }.mapValues { (limit, _) -> limits.getValue(limit).value },
                     coolantRising = readings.coolantRising || coolant.rising,
                     atfRising = readings.atfRising || atf.rising,
+                    breakDueMinutes = breakDue,
                 ))
                 delay(TICK_MS)
             }

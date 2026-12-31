@@ -82,6 +82,8 @@ object Dashboard {
     val place = MutableStateFlow<Place?>(null)
     val trip = MutableStateFlow(Trip())
     val tracked = MutableStateFlow(Tracked())
+    val breakSetting = MutableStateFlow(BreakSetting())
+    val breakWatch = MutableStateFlow(BreakWatch())
     /** The owner's `Record gearbox data` choice in Connection details. Off until chosen, kept across restarts. */
     val recordGearbox = MutableStateFlow(false)
     /** The head unit's GPS speed, null until a fix with a speed arrives. The service listens while location is allowed. */
@@ -167,6 +169,8 @@ object Dashboard {
         themeMode.value = ThemeMode.parse(p.getString(THEME, null))
         trip.value = Trip.parse(p.getString(TRIP, null))
         tracked.value = Tracked.parse(p.getString(TRACKED, null))
+        breakSetting.value = BreakSetting(p.getBoolean(BREAK_ON, true), p.getInt(BREAK_MINUTES, BreakSetting.DEFAULT_MINUTES))
+        breakWatch.value = BreakWatch.parse(p.getString(BREAK_WATCH, null))
         refreshDay()
         source.value = p.getString(SOURCE, null)?.let(Source::parse) ?: Source.Demo
         checkLocation(context)
@@ -219,9 +223,29 @@ object Dashboard {
 
     fun saveTracked(context: Context, t: Tracked) = prefs(context).edit().putString(TRACKED, t.saved()).apply()
 
+    fun saveBreakSetting(context: Context, s: BreakSetting) =
+        prefs(context).edit().putBoolean(BREAK_ON, s.on).putInt(BREAK_MINUTES, s.normalizedMinutes).apply()
+
+    fun saveBreakWatch(context: Context, w: BreakWatch) = prefs(context).edit().putString(BREAK_WATCH, w.saved()).apply()
+
+    fun snoozeBreak(context: Context, now: Long = System.currentTimeMillis()) {
+        val next = breakWatch.updateAndGet { it.snooze(now) }
+        saveBreakWatch(context, next)
+        if (source.value == Source.Demo && scenario.value == Scenario.CoffeeBreak) scenario.value = Scenario.Driving
+        readings.value = readings.value.copy(breakDueMinutes = null)
+    }
+
+    fun resetBreak(context: Context) {
+        breakWatch.value = BreakWatch()
+        saveBreakWatch(context, breakWatch.value)
+        if (source.value == Source.Demo && scenario.value == Scenario.CoffeeBreak) scenario.value = Scenario.Driving
+        readings.value = readings.value.copy(breakDueMinutes = null)
+    }
+
     fun resetTrip(context: Context) {
         trip.value = Trip()
         saveTrip(context, trip.value)
+        resetBreak(context)
     }
 
     fun setRecordGearbox(context: Context, on: Boolean) {
@@ -245,6 +269,9 @@ object Dashboard {
     private const val THEME = "theme"
     private const val TRIP = "trip"
     private const val TRACKED = "tracked_since_odometer"
+    private const val BREAK_ON = "break_reminder_on"
+    private const val BREAK_MINUTES = "break_reminder_minutes"
+    private const val BREAK_WATCH = "break_watch"
     private const val RECORD_GEARBOX = "record_gearbox"
     private const val SOURCE = "obd_source"
     private const val CAR_ID = "car_id"

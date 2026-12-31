@@ -1,6 +1,8 @@
 package apincer.android.dashboard.ui
 
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -62,10 +64,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import apincer.android.dashboard.BreakSetting
 import apincer.android.dashboard.Dashboard
 import apincer.android.dashboard.DtcLookup
 import apincer.android.dashboard.Threshold
 import apincer.android.dashboard.UNCONFIRMED
+import apincer.android.dashboard.continuousTimeText
+import apincer.android.dashboard.formatBreakDuration
 import apincer.android.dashboard.temperatureNote
 import apincer.android.dashboard.EngineLimit
 import apincer.android.dashboard.FillUpForm
@@ -352,6 +357,7 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
             }, style = label(15.sp))
         }
     }
+    s.breakDueMinutes?.let { minutes -> CoffeeBreakBanner(minutes) }
     if (s.moving) {
         Row(
             Modifier.fillMaxWidth().height(64.dp).background(Palette.Card, cardShape).padding(horizontal = 20.dp),
@@ -410,6 +416,54 @@ private fun DriveTemperature(
 }
 
 private const val NOT_MEASURED = "Not measured yet"
+
+/** Shown on Drive once continuous driving reaches the owner's coffee break interval. */
+@Composable
+private fun CoffeeBreakBanner(minutes: Int) {
+    val context = LocalContext.current
+    var noMaps by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).background(Palette.AmberChip, cardShape).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Glyph(R.drawable.ic_coffee, 26.dp, Palette.Amber)
+        Text(
+            if (noMaps) "No maps app installed on this head unit"
+            else "Time for a coffee break  ·  ${formatBreakDuration(minutes)} continuous driving",
+            style = label(18.sp, FontWeight.SemiBold, Palette.Amber),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        HeaderButton("Coffee nearby", Modifier.height(52.dp)) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=coffee+cafe")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            noMaps = runCatching { context.startActivity(intent) }.isFailure
+        }
+        HeaderButton("Snooze 30 min", Modifier.height(52.dp)) { Dashboard.snoozeBreak(context) }
+        HeaderButton("Rested", Modifier.height(52.dp)) { Dashboard.resetBreak(context) }
+    }
+}
+
+@Composable
+private fun CoffeeBreakSettings() {
+    val setting by Dashboard.breakSetting.collectAsStateWithLifecycle()
+    Text("Coffee break reminder", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Choice("Off", !setting.on) { Dashboard.breakSetting.value = setting.copy(on = false) }
+        for ((minutes, text) in BreakSetting.OPTIONS) {
+            Choice(text, setting.on && setting.normalizedMinutes == minutes) {
+                Dashboard.breakSetting.value = BreakSetting(on = true, limitMinutes = minutes)
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "Reminds you on the strip and Drive after continuous driving, and resets automatically after a 15-minute rest stop. Shares the warning chime above.",
+        style = label(16.sp),
+    )
+}
 
 @Composable
 private fun RowScope.NavButton(text: String, icon: Int?, chip: Status?, onClick: () -> Unit) = Button(
@@ -569,17 +623,24 @@ private fun ColumnScope.Fuel(s: Snapshot, fuel: FuelSession) = Row(Modifier.fill
 @Composable
 private fun TripCard(demo: Boolean) {
     val trip by Dashboard.trip.collectAsStateWithLifecycle()
+    val breakWatch by Dashboard.breakWatch.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var resetting by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            for ((name, value) in listOf("Trip distance" to trip.distanceText(), "Driving time" to trip.timeText(), "Average speed" to trip.averageText())) {
+            val items = listOf(
+                "Trip distance" to trip.distanceText(),
+                "Driving time" to trip.timeText(),
+                "Since rest" to breakWatch.continuousTimeText(),
+                "Average speed" to trip.averageText(),
+            )
+            for ((name, value) in items) {
                 Column(Modifier.weight(1f)) {
                     Text(name, style = label(16.sp), maxLines = 1)
                     Text(value, style = numeric(28.sp), maxLines = 1, softWrap = false)
                 }
             }
-            PrimaryButton("Reset trip", { resetting = true }, enabled = trip.drivingMs > 0)
+            PrimaryButton("Reset trip", { resetting = true }, enabled = trip.drivingMs > 0 || breakWatch.drivingMs > 0)
         }
         Text(when {
             demo -> "Demo drives are not added to the trip."
@@ -687,6 +748,8 @@ private fun ColumnScope.SettingsScreen(
             Text("Shown on the strip when the vehicle stays above this speed for 3 seconds.", style = label(16.sp))
             Spacer(Modifier.height(24.dp))
             EngineWarningSettings(s)
+            Spacer(Modifier.height(24.dp))
+            CoffeeBreakSettings()
             Spacer(Modifier.height(24.dp))
             SpeedSourceSettings(speedSource, onSpeedSource)
             Spacer(Modifier.height(24.dp))

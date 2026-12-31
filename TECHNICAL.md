@@ -42,9 +42,11 @@ Goodmiles exposes a local, read-only `ContentProvider` (`TelemetryProvider`) res
     - `connection`: `"inactive"`, `"connecting"`, `"connected"`, or `"lost"`
     - `coolant_c`: nullable integer (°C)
     - `atf_c`: nullable integer (°C — currently `null` until H-1 ATF offset is confirmed)
+    - Extended telemetry columns: `rpm`, `speed_kmh`, `battery_v`, `boost_kpa`, `load_pct`, `intake_c`, `mil_on`, `dtc_codes`, `odometer_km`, `range_km`, `next_service`, `next_service_overdue`, `car_name`, `fuel_rail_mpa`, `expiring_paper`, `continuous_drive_min` (elapsed continuous driving minutes since a 15-min rest), and `break_due` (`1` while a coffee break reminder is due, else `0`).
   - Demo readings are excluded. Querying the provider never starts the OBD service.
-- **Launcher foreground handoff:** `call("launcher_foreground", "true" | "false", null)`
-  - Goodmiles Cabin notifies Goodmiles in `onStart` / `onStop`. When **Settings → Hide dial over Goodmiles Cabin** is enabled (default), the floating strip hides while Goodmiles Cabin is in front and reappears automatically over navigation maps, video, or other apps.
+- **Launcher foreground & coffee-break handoff:**
+  - `call("launcher_foreground", "true" | "false", null)` — Goodmiles Cabin notifies Goodmiles in `onStart` / `onStop`. When **Settings → Hide dial over Goodmiles Cabin** is enabled (default), the floating strip hides while Goodmiles Cabin is in front and reappears automatically over navigation maps, video, or other apps.
+  - `call("snooze_break", null, null)` / `call("reset_break", null, null)` — lets Goodmiles Cabin's Co-Pilot coffee pill snooze (30 min) or reset Goodmiles's continuous-driving break timer directly.
 - **Strip launch intent:** `apincer.android.dashboard.action.SHOW_STRIP` starts only the floating strip (or opens the full dashboard if the strip is already visible or overlay permission is not granted).
 
 ---
