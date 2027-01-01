@@ -1,6 +1,6 @@
 import unittest
 
-from measure_suite_startup import ACTIVITIES, cold_time
+from measure_suite_startup import ACTIVITIES, cold_time, total_pss_kib
 
 
 class StartupTest(unittest.TestCase):
@@ -15,3 +15,10 @@ class StartupTest(unittest.TestCase):
                               ("ok", "timeout"), (self.activity, ACTIVITIES["cabin"])):
             with self.subTest(after=after), self.assertRaises(ValueError):
                 cold_time(self.sample.replace(before, after), self.activity)
+
+    def test_memory_is_one_process_and_uses_pss(self):
+        sample = "  TOTAL PSS: 69954    TOTAL RSS: 181428\n"
+        self.assertEqual(total_pss_kib(sample), 69954)
+        for invalid in ("", "TOTAL PSS: 0", "TOTAL RSS: 434", sample + sample):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                total_pss_kib(invalid)

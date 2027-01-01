@@ -12,7 +12,7 @@ from PIL import Image, ImageChops
 PACKAGES = {
     "drive": "apincer.android.dashboard",
     "cabin": "io.github.thawee.goodmiles.cabin",
-    "phone": "io.github.thawee.goodmiles.companion",
+    "phone": "io.github.thawee.goodmiles.companion.stable",
 }
 
 

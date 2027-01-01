@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import apincer.android.dashboard.Dashboard
 import apincer.android.dashboard.Link
+import apincer.android.dashboard.PilotDiagnostics
 import apincer.android.dashboard.DriveRecording
 import apincer.android.dashboard.ProbeResults
 import apincer.android.dashboard.Reading
@@ -367,6 +368,7 @@ private fun ConnectionHealthPanel(source: Source, vehicle: VehicleState, now: Lo
     var saving by remember { mutableStateOf(false) }
     var result by remember(source) { mutableStateOf<String?>(null) }
     val health = vehicle.health
+    val pilot = PilotDiagnostics.snapshot()
     val status = when {
         vehicle.link == Link.Connected -> vehicle.link.label
         health.retryAtMs != null -> "Retrying in ${health.retrySeconds(now)} s"
@@ -374,6 +376,13 @@ private fun ConnectionHealthPanel(source: Source, vehicle: VehicleState, now: Lo
     }
     Text(status, style = label(23.sp, FontWeight.SemiBold, Palette.Text))
     Text("Attempts  ${health.attempts}   ·   Connected  ${health.connections}   ·   Dropped  ${health.drops}", style = label(16.sp))
+    Text("Reconnects  ${health.reconnects}   ·   Last recovery  ${health.lastReconnectMs?.let { "$it ms" } ?: "—"}", style = label(16.sp))
+    Text("First draw  ${pilot.firstDrawMs?.let { "$it ms" } ?: "Pending"}   ·   Heap  ${pilot.heapUsedKb / 1024} / ${pilot.heapLimitKb / 1024} MiB", style = label(16.sp))
+    Text("Crashes / ANRs · 7 days  ${pilot.crashCountLabel} (up to 32)", style = label(16.sp))
+    Text("Local Java crashes; Android crash/ANR history when available on Android 11+.", style = label(15.sp))
+    pilot.crashes?.take(3)?.forEach { crash ->
+        Text("${crash.kind.label} · ${(System.currentTimeMillis() - crash.atMs).coerceAtLeast(0) / 60_000} min ago", style = label(15.sp))
+    }
     vehicle.problem?.let { Text(it, style = label(16.sp, color = Palette.Amber), maxLines = 2) }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -382,7 +391,9 @@ private fun ConnectionHealthPanel(source: Source, vehicle: VehicleState, now: Lo
             scope.launch {
                 result = try {
                     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-                    val report = vehicle.supportReport(source, version, android.os.Build.VERSION.SDK_INT, SystemClock.elapsedRealtime())
+                    val wallNow = System.currentTimeMillis()
+                    val report = vehicle.supportReport(source, version, android.os.Build.VERSION.SDK_INT,
+                        SystemClock.elapsedRealtime(), PilotDiagnostics.snapshot(wallNow), wallNow)
                     val file = saveToDownloads(context, "goodmiles-link-${LocalDate.now()}.txt", "text/plain", report.toByteArray())
                     "Saved to Downloads as $file"
                 } catch (cancel: CancellationException) {
@@ -399,7 +410,7 @@ private fun ConnectionHealthPanel(source: Source, vehicle: VehicleState, now: Lo
         }
     }
     Spacer(Modifier.height(6.dp))
-    Text(result ?: "The report includes connection statistics only.", style = label(15.sp))
+    Text(result ?: "Saves connection, startup, memory and crash counts. No locations, adapter details or exception text.", style = label(15.sp))
 }
 
 private enum class Kind { Demo, Bluetooth, Network }

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -20,7 +21,18 @@ class MainActivity : ComponentActivity() {
     private var overlayAllowed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val activityStartMs = SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
+        val view = window.decorView
+        view.viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+            private var observed = false
+            override fun onDraw() {
+                if (observed) return
+                observed = true
+                PilotDiagnostics.firstDraw(activityStartMs)
+                view.post { if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(this) }
+            }
+        })
         Dashboard.load(this)
         applyDemoExtras(intent)
         // Set before the first frame, which would otherwise flash the night colours by day.

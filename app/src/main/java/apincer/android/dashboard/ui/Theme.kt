@@ -22,7 +22,8 @@ private val Night = Colors(
 /** Amber is darker by day, because the night amber cannot be read on white. */
 private val Day = Colors(
     background = Color(0xFFE6EAEF), card = Color(0xFFFFFFFF), cardRaised = Color(0xFFD3DBE4), text = Color(0xFF10161D), muted = Color(0xFF414E5C),
-    amber = Color(0xFF9A4300), amberChip = Color(0xFFFFE8C7), primary = Color(0xFF2A5DB0), outline = Color(0xFF66727F), track = Color(0xFFCBD3DC),
+    // Keep the empty gauge ring visible against white cards in daylight.
+    amber = Color(0xFF9A4300), amberChip = Color(0xFFFFE8C7), primary = Color(0xFF2A5DB0), outline = Color(0xFF66727F), track = Color(0xFF8794A3),
 )
 
 /** The colours in use. A change of [day] redraws every screen and the dial over the map. */

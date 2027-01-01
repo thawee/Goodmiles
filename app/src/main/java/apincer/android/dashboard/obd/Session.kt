@@ -69,10 +69,11 @@ class ObdSession(
                 e.message ?: e.javaClass.simpleName
             }
             val waitMs = BACKOFF_MS[minOf(attempt++, BACKOFF_MS.lastIndex)]
-            val retryAt = nowMs() + waitMs
+            val failedAt = nowMs()
+            val retryAt = failedAt + waitMs
             _state.update { it.copy(link = if (it.link == Link.Connected) Link.Lost else it.link,
                 problem = problem, connectionStep = ConnectionStep.Retrying, probe = ProbeState.Unavailable,
-                health = it.health.failed(retryAt, it.link, it.connectionStep)) }
+                health = it.health.failed(retryAt, it.link, it.connectionStep, failedAt)) }
             if (retryRequests == null) delay(waitMs) else withTimeoutOrNull(waitMs) { retryRequests.first() }
         }
     }

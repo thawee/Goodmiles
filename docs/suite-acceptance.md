@@ -35,12 +35,31 @@ Check day and night themes in English and Thai on the actual displays. Look for 
 Use a disposable test profile while parked. Complete the first-run permission prompts first. Each sample force-stops the selected app, interrupting playback, services and unsaved edits. Keep monitoring off during this check.
 
 ```sh
-python3 tools/measure_suite_startup.py drive --serial "$HEAD_UNIT" --allow-force-stop --runs 20
-python3 tools/measure_suite_startup.py cabin --serial "$HEAD_UNIT" --allow-force-stop --runs 20
-python3 tools/measure_suite_startup.py phone --serial "$PHONE" --allow-force-stop --runs 20
+python3 tools/measure_suite_startup.py drive --serial "$HEAD_UNIT" --allow-force-stop --runs 20 --memory
+python3 tools/measure_suite_startup.py cabin --serial "$HEAD_UNIT" --allow-force-stop --runs 20 --memory
+python3 tools/measure_suite_startup.py phone --serial "$PHONE" --allow-force-stop --runs 20 --memory
 ```
 
 The proposed initial target is a 95th percentile of 3,000 ms or less for each app. Save the JSON samples with the device and revision. The check rejects redirected launches, warm starts and devices that cannot confirm a cold start. Android's TotalTime measures the initial draw. Time to usable controls, map data, audio and live readings needs separate observation.
+
+The optional `--memory` flag samples total process PSS in KiB three seconds after each launch. Close Cabin before testing Goodmiles in isolation. A running Cabin can start the Goodmiles provider before the launch measurement.
+
+## Local results on 2027-01-01
+
+Android 14 emulators, 20 confirmed cold launches per app. Goodmiles and Cabin ran at 1280 × 720 and Companion at 1080 × 2160. These samples measure initial draw and early memory use. They cannot establish long-term memory stability or performance on the van hardware.
+
+| Local build and base revision | Median draw | P95 draw | Median PSS |
+|---|---:|---:|---:|
+| Goodmiles debug on 3647ab3 | 614.5 ms | 1,017 ms | 69.7 MiB |
+| Cabin stable debug on a3a609ed | 1,003 ms | 1,119 ms | 138.5 MiB |
+| Companion 2.0.0 signed release on 0908a37 | 305.5 ms | 428 ms | 45.6 MiB |
+
+- **Goodmiles** passed 326 tests including a simulated 14-minute session with three prolonged adapter outages. The daylight gauge ring contrast against white increased from 1.51 to 3.09.
+- **Cabin** passed 5,006 unit tests with seven skipped. Coverage includes 18 label contrast cases, offline wake and a player change during delayed discovery. With location denied, the emulator completed Camp → Sleep → Blackout → wake → Sleep → Camp → Drive. The local build used the cached web map. Three of 51 image comparisons differed on Camp device and sensor screens. The same differences occurred with the original labels. Recheck on Linux before updating reference images.
+- **Player switching** passed on a locally signed Cabin stable release build. After a cold restart with each source selected, the dock opened YouTube Music or MusicMate server discovery as expected. No music server was available to test sound, buffering or artwork.
+- **Companion** passed 56 unit tests. A USB export from a debuggable 1.9.0 installation restored into an empty, separately installed Companion 2. A signed upgrade from build 19999 to 20000 preserved all six test documents and two preferences, verified by re-export. The final form showed the restored 34.5 THB/L price and a pending 38.6 L fill-up. Pairing must be set up again after migration. Missing signing credentials and a mismatched certificate both blocked packaging.
+
+The physical rows below remain open. Include daylight glare and night dimming, real OBD recovery and iPad renderer discovery in the parked checks. Keep the original Companion installation until records have been verified on the phone.
 
 ## Recovery walkthrough
 

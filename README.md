@@ -114,6 +114,8 @@ Install [**Goodmiles Cabin**](https://github.com/thawee/goodmiles-cabin) as your
 
 ## Documentation & hardware
 
+- [Pilot diagnostics](docs/pilot-diagnostics.md) explains the private connection report and Cabin health readings. Use the [seven-day van log](docs/van-test-log.md) for the parked checks and daily evidence.
+
 - **[Full User Guide](docs/user-guide/README.md)** ([interactive HTML version](docs/user-guide/index.html)) — step-by-step illustrated owner's manual and troubleshooting table.
 - **[OBD-II data fields](docs/obd2-data-fields.md)** — vehicle profiles, supported PIDs, units, experimental readings and Cabin availability.
 - **[Technical & Hardware Guide](TECHNICAL.md)** — supported OBD2 adapters, head-unit requirements, vehicle protocols, Goodmiles Cabin `TelemetryProvider` contract, build/test instructions, emulators, and the Python ELM327 simulator.

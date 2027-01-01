@@ -57,6 +57,8 @@ class TelemetryProvider : ContentProvider() {
         val breakWatch = Dashboard.breakWatch.value
         val continuousDriveMin = (breakWatch.drivingMs / 60_000L).toInt()
         val breakDue = if (breakWatch.dueMinutes(Dashboard.breakSetting.value, System.currentTimeMillis()) != null) 1 else 0
+        val pilot = PilotDiagnostics.snapshot()
+        val health = Dashboard.vehicle.value?.health?.takeIf { Dashboard.source.value != Source.Demo }
 
         return MatrixCursor(COLUMNS, 1).apply {
             // Goodmiles Cabin cannot show that the ATF reading is unconfirmed, so it gets none yet.
@@ -85,6 +87,12 @@ class TelemetryProvider : ContentProvider() {
                 .add(snapshot?.extraReadings?.get(Signal.FuelLevel).doubleReading())
                 .add(snapshot?.extraReadings?.get(Signal.FuelRate).doubleReading())
                 .add(snapshot?.extraReadings?.get(Signal.Maf).doubleReading())
+                .add(pilot.firstDrawMs)
+                .add(pilot.heapUsedKb)
+                .add(pilot.heapLimitKb)
+                .add(pilot.crashes?.size)
+                .add(health?.reconnects)
+                .add(health?.lastReconnectMs)
         }
     }
 
@@ -165,6 +173,12 @@ class TelemetryProvider : ContentProvider() {
             "fuel_level_pct",
             "fuel_rate_lph",
             "maf_gps",
+            "pilot_first_draw_ms",
+            "pilot_heap_used_kb",
+            "pilot_heap_limit_kb",
+            "pilot_crash_count_7d",
+            "pilot_obd_reconnects",
+            "pilot_obd_last_reconnect_ms",
         )
         val launcherPackages = setOf(
             "io.github.thawee.goodmiles.cabin",

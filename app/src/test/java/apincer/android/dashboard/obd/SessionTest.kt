@@ -283,7 +283,57 @@ class SessionTest {
         assertEquals(101, adapters.size)
         assertEquals(101, s.state.value.health.connections)
         assertEquals(100, s.state.value.health.drops)
+        assertEquals(100, s.state.value.health.reconnects)
+        assertTrue(s.state.value.health.lastReconnectMs!! >= 1_000L)
+        assertNull(s.state.value.health.reconnectStartedAtMs)
         assertNull(s.state.value.health.retryAtMs)
+    }
+
+    @Test
+    fun extendedDriveClearsStaleReadingsThroughLongInterruptionsAndRecovers() = runTest {
+        var available = true
+        var speedAnswers = true
+        var speed = "32"
+        val adapters = mutableListOf<FakeAdapter>()
+        val s = session {
+            if (!available) throw EOFException("Adapter out of range")
+            FakeAdapter(backgroundScope) { command ->
+                when {
+                    command == "010D" && !speedAnswers -> "NO DATA"
+                    command == "010D" -> "41 0D $speed"
+                    else -> van(command)
+                }
+            }.also { adapters += it }
+        }
+        advanceTimeBy(5_000); runCurrent()
+        repeat(3) { interruption ->
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals(Link.Connected, s.state.value.link)
+            speedAnswers = false
+            advanceTimeBy(4_000); runCurrent()
+            assertEquals(Reading.Missing, s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+            assertTrue(s.state.value.reading(Signal.Coolant, testScheduler.currentTime) is Reading.Value)
+            assertEquals(Link.Connected, s.state.value.link)
+
+            available = false
+            adapters.last().close()
+            advanceTimeBy(180_000); runCurrent()
+            assertEquals(Link.Lost, s.state.value.link)
+            for (signal in s.state.value.samples.keys) {
+                assertEquals(Reading.Missing, s.state.value.reading(signal, testScheduler.currentTime))
+            }
+            assertNull(s.state.value.checkEngine(testScheduler.currentTime))
+            assertEquals(interruption + 1, s.state.value.health.drops)
+
+            speed = if (interruption % 2 == 0) "50" else "28"
+            speedAnswers = true
+            available = true
+            advanceTimeBy(35_000); runCurrent()
+            assertEquals(Link.Connected, s.state.value.link)
+            assertEquals(Reading.Value(speed.toInt(16).toDouble()), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+            assertEquals(interruption + 2, s.state.value.health.connections)
+            assertNull(s.state.value.health.retryAtMs)
+        }
     }
 
     @Test
