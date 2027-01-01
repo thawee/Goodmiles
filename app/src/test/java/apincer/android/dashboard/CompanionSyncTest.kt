@@ -6,6 +6,33 @@ import org.junit.Test
 
 class CompanionSyncTest {
     @Test
+    fun retryAfterLostReplyAcknowledgesWithoutWritingAgain() = kotlinx.coroutines.runBlocking {
+        val batch = CompanionSync.parse("""{"receipts":true,"fillUps":[
+            {"id":13,"km":200,"epochDay":20001,"centilitres":4000}]}""")
+        val backup = MaintenanceBackup(listOf(CarRow.H1.copy(id = 1)), emptyList(), emptyList(), emptyList(), 1, emptyList())
+        val saved = mutableListOf<FillUpRow>()
+        val first = CompanionSync.merge(batch, backup, { saved.add(it) }, { _, _, _ -> error("Unexpected service") })
+        val retry = CompanionSync.merge(batch, backup.copy(fillUps = saved), { error("Duplicate fill") }, { _, _, _ -> false })
+        assertEquals(1, saved.size)
+        assertEquals("""{"acceptedFills":[13],"acceptedServices":[]}""", first)
+        assertEquals(first, retry)
+    }
+
+    @Test
+    fun ambiguousIdsAndConflictingServiceRowsStayOnPhone() = kotlinx.coroutines.runBlocking {
+        val batch = CompanionSync.parse("""{"receipts":true,"fillUps":[
+            {"id":13,"km":200,"centilitres":4000},{"id":13,"km":300,"centilitres":4000}],
+            "services":[{"id":13,"km":200,"itemName":"Oil","costThb":500},
+                {"id":14,"km":200,"itemName":"Oil","costThb":600},
+                {"id":15,"km":200,"itemName":"Oil","costThb":500}]}""")
+        val backup = MaintenanceBackup(listOf(CarRow.H1.copy(id = 1)), emptyList(), emptyList(), emptyList(), 1, emptyList())
+        var writes = 0
+        val reply = CompanionSync.merge(batch, backup, { error("Ambiguous fill") }, { _, _, _ -> writes++; true })
+        assertEquals(1, writes)
+        assertEquals("""{"acceptedFills":[],"acceptedServices":[13, 15]}""", reply)
+    }
+
+    @Test
     fun receiptIncludesOnlyCommittedAndIdenticalRecords() = kotlinx.coroutines.runBlocking {
         val json = """{"receipts":true,"fillUps":[
             {"id":11,"km":100,"epochDay":20000,"centilitres":5000},

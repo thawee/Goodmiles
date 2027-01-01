@@ -100,7 +100,7 @@ import apincer.android.dashboard.distanceText
 import apincer.android.dashboard.remainingRangeKm
 import apincer.android.dashboard.timeText
 import apincer.android.dashboard.engineStopped
-import apincer.android.dashboard.faultStatus
+import apincer.android.dashboard.driveStatus
 import apincer.android.dashboard.map
 import apincer.android.dashboard.serviceStatus
 import apincer.android.dashboard.text
@@ -188,22 +188,27 @@ private fun Header(
     onAddFillUp: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
     if (screen == Screen.Drive) {
-        Text(s.car?.name?.ifBlank { null } ?: Screen.Drive.title, style = label(20.sp, FontWeight.Bold, Palette.Text))
-        // The strip is hidden while the app is in front, so Drive carries its fault status in the same words.
-        StatusText(faultStatus(s) ?: Status("Vehicle connected", Level.Quiet), 18.sp)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.car?.name?.ifBlank { null } ?: Screen.Drive.title, style = label(20.sp, FontWeight.Bold, Palette.Text),
+                modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StatusText(driveStatus(s), 18.sp)
+        }
     } else {
         // Connection details opens from Settings, so it returns there.
         if (screen == Screen.Connection) HeaderButton("Back to Settings") { onScreen(Screen.Settings) }
         else HeaderButton("Back to Drive") { onScreen(Screen.Drive) }
         Text(screen.title, style = label(24.sp, FontWeight.Bold, Palette.Text))
     }
-    Spacer(Modifier.weight(1f))
+    if (screen != Screen.Drive) Spacer(Modifier.weight(1f))
     if (s.demo) {
         if (screen == Screen.Drive && !s.moving) {
             PrimaryButton("Connect OBD adapter", { onScreen(Screen.Connection) })
         }
         DemoMenu(scenario, onScenario)
-    } else if (screen == Screen.Drive && !s.moving) HeaderButton("Add fill-up", onClick = onAddFillUp)
+    } else if (screen == Screen.Drive && !s.moving) {
+        if (s.link == Link.Connected) HeaderButton("Add fill-up", onClick = onAddFillUp)
+        else PrimaryButton("Connection details", { onScreen(Screen.Connection) })
+    }
     // Names what the owner sees next. The app behind may be the launcher, not the map.
     HeaderButton(if (overlayAllowed) "Strip mode" else "Close", onClick = onStripMode)
 }
@@ -327,16 +332,27 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
         Column(Modifier.weight(1.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().weight(1.75f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
-                DriveTemperature(s, EngineLimit.Coolant, warnings, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, m)
-                if (s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported) {
-                    DriveTemperature(s, EngineLimit.Atf, warnings, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, m)
+                if (s.link != Link.Connected && !s.demo) {
+                    Card(m) {
+                        Spacer(Modifier.weight(1f))
+                        Text("OBD-II", style = label(16.sp, FontWeight.Bold, Palette.Instrument))
+                        val heading = s.retrySeconds?.let { "Retrying in $it s" } ?: s.connectionStep.title
+                        Text(heading, style = label(26.sp, FontWeight.Bold, Palette.Text))
+                        Text(s.connectionStep.hint, style = label(18.sp))
+                        Spacer(Modifier.weight(1f))
+                    }
+                } else {
+                    DriveTemperature(s, EngineLimit.Coolant, warnings, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, m)
+                    if (s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported) {
+                        DriveTemperature(s, EngineLimit.Atf, warnings, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, m)
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
                 Metric("RPM", s.rpm, "rpm", m, size = SMALL, widest = "4,500", noteLine = true, valueColor = s.tint(EngineLimit.Rpm))
                 // The adapter's own reading of the battery: with the engine running, a low value is a charging fault the driver can act on.
-                Metric("Battery", s.batteryV, "V", m, decimals = 1, size = SMALL, icon = R.drawable.ic_battery, noteLine = true, valueColor = s.tint(EngineLimit.Battery))
+                Metric("OBD voltage", s.batteryV, "V", m, decimals = 1, size = SMALL, icon = R.drawable.ic_battery, noteLine = true, valueColor = s.tint(EngineLimit.Battery))
                 // Without a drive session the average comes from the owner's fill-ups. Every demo scenario has its own session.
                 val fillUps = s.economy?.takeIf { s.fuel == null }
                 val average = fillUps?.let { Reading.Value(it.average) } ?: s.avgKmL.takeIf { s.link == Link.Connected } ?: Reading.Missing
@@ -411,8 +427,11 @@ private fun DriveTemperature(
             Text(name, style = label(16.sp))
         }
         Gauge((reading as? Reading.Value)?.value, "°C", 40f..130f, warnings[limit]?.limit, high, Modifier.weight(1f).fillMaxWidth())
-        Text(temperatureNote(limit, reading, s.alerts[limit], rising) ?: " ", maxLines = 1,
-            style = label(15.sp, FontWeight.Medium, if (high) Palette.Amber else if (rising) Palette.Text else Palette.Muted))
+        val uncertain = limit == EngineLimit.Atf && reading is Reading.Value
+        val note = temperatureNote(limit, reading, s.alerts[limit], rising)
+        Text(note ?: if (reading == Reading.Missing) "No fresh reading" else " ", maxLines = 1,
+            modifier = if (uncertain) Modifier.background(Palette.AmberChip, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp) else Modifier,
+            style = label(16.sp, FontWeight.SemiBold, if (high || uncertain) Palette.Amber else if (rising) Palette.Text else Palette.Muted))
     }
 }
 
@@ -734,14 +753,14 @@ private fun ColumnScope.SettingsScreen(
         val scope = rememberCoroutineScope()
         // Scrolls when a larger font or density pushes the last settings past the card.
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            VehicleSettings(onChooseCar)
-            Spacer(Modifier.height(24.dp))
             Text("Vehicle connection", style = label(18.sp, FontWeight.SemiBold, Palette.Text))
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(if (s.demo) "Demo values. No vehicle link." else s.link.label, style = label(16.sp), modifier = Modifier.weight(1f))
                 HeaderButton(Screen.Connection.title, Modifier.height(56.dp)) { onScreen(Screen.Connection) }
             }
+            Spacer(Modifier.height(24.dp))
+            VehicleSettings(onChooseCar)
             Spacer(Modifier.height(24.dp))
             ThemeSettings()
             Spacer(Modifier.height(24.dp))

@@ -8,6 +8,7 @@ import apincer.android.dashboard.obd.VehicleState
 import apincer.android.dashboard.obd.snapshot
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.updateAndGet
 
@@ -96,6 +97,8 @@ object Dashboard {
     val vehicle = MutableStateFlow<VehicleState?>(null)
     /** `Run test` in Connection details. The live session takes it between polls; a second tap while one waits is merged. */
     val probeRequests = Channel<Unit>(Channel.CONFLATED)
+    // No replay. Taps outside a backoff must never restart a healthy link or affect the next car.
+    val retryRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val motion = MutableStateFlow(MotionGuard())
 
     /** The vehicle side of the snapshot. The service rebuilds it on a tick, so a reading goes stale when nothing arrives. */

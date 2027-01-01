@@ -1,6 +1,7 @@
 package apincer.android.dashboard.obd
 
 import apincer.android.dashboard.CheckEngine
+import apincer.android.dashboard.ConnectionStep
 import apincer.android.dashboard.Link
 import apincer.android.dashboard.Reading
 import apincer.android.dashboard.Snapshot
@@ -62,6 +63,8 @@ data class VehicleState(
     val problem: String? = null,
     /** Whether the Hyundai readings test can run on this link, or is running. */
     val probe: ProbeState = ProbeState.Unavailable,
+    val connectionStep: ConnectionStep = ConnectionStep.Opening,
+    val health: ConnectionHealth = ConnectionHealth(),
 ) {
     fun reading(signal: Signal, nowMs: Long): Reading<Double> = when {
         signal in notReported -> Reading.NotReported
@@ -87,6 +90,8 @@ fun VehicleState.snapshot(nowMs: Long): Snapshot {
     fun whole(signal: Signal) = reading(signal, nowMs).map { it.roundToInt() }
     return Snapshot(
         link = link,
+        connectionStep = connectionStep,
+        retrySeconds = health.retrySeconds(nowMs),
         moving = false,
         speedKmh = whole(Signal.Speed),
         rpm = whole(Signal.Rpm),

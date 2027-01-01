@@ -67,6 +67,7 @@ import apincer.android.dashboard.obd.VehicleState
 import apincer.android.dashboard.obd.fuelEconomyInputs
 import apincer.android.dashboard.obd.gearboxFirst
 import apincer.android.dashboard.obd.latestRun
+import apincer.android.dashboard.obd.supportReport
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -135,7 +136,7 @@ internal fun ColumnScope.ConnectionScreen() = Row(Modifier.fillMaxWidth().weight
                 Detail("Status", "Preparing vehicle connection")
                 Detail("Address", source.toString())
             } else {
-                Detail("Status", v.link.label)
+                ConnectionHealthPanel(source, v, now)
                 Detail("Address", source.toString())
                 Detail("Protocol", v.protocol ?: "Not known yet")
                 Detail("Last reply from the vehicle", v.lastAnswerMs?.let { "${(now - it).coerceAtLeast(0) / 1_000} s ago" } ?: "None yet")
@@ -151,7 +152,6 @@ internal fun ColumnScope.ConnectionScreen() = Row(Modifier.fillMaxWidth().weight
                 Detail("Not reported by this vehicle", if (known) v.notReported.filter { it.pid != null }.joinToString { it.label }.ifEmpty { "None" } else "Known once connected")
                 Detail("Supported by this vehicle", if (known) v.supported.sorted().joinToString { "%02X".format(it) }.ifEmpty { "None" } else "Known once connected")
                 Detail("Fuel economy inputs", if (v.pidDiscovery == PidDiscovery.Complete) fuelEconomyInputs(v.supported) else "Waiting for complete scan")
-                Detail("Last problem", v.problem ?: "None")
             }
             Spacer(Modifier.height(20.dp))
             Text("Pair a new adapter while parked with the engine running, then choose it here. It reconnects after each ignition-on. Readings the van does not report stay unavailable.", style = label(16.sp))
@@ -358,6 +358,48 @@ private fun GearboxRecording(v: VehicleState) {
 private fun Detail(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
     Text(name, style = label(17.sp), modifier = Modifier.width(240.dp).padding(end = 16.dp))
     Text(value, style = label(17.sp, FontWeight.SemiBold, Palette.Text), modifier = Modifier.weight(1f))
+}
+
+@Composable
+private fun ConnectionHealthPanel(source: Source, vehicle: VehicleState, now: Long) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var result by remember(source) { mutableStateOf<String?>(null) }
+    val health = vehicle.health
+    val status = when {
+        vehicle.link == Link.Connected -> vehicle.link.label
+        health.retryAtMs != null -> "Retrying in ${health.retrySeconds(now)} s"
+        else -> vehicle.connectionStep.title
+    }
+    Text(status, style = label(23.sp, FontWeight.SemiBold, Palette.Text))
+    Text("Attempts  ${health.attempts}   ·   Connected  ${health.connections}   ·   Dropped  ${health.drops}", style = label(16.sp))
+    vehicle.problem?.let { Text(it, style = label(16.sp, color = Palette.Amber), maxLines = 2) }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PrimaryButton(if (saving) "Saving…" else "Save report", {
+            saving = true
+            scope.launch {
+                result = try {
+                    val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+                    val report = vehicle.supportReport(source, version, android.os.Build.VERSION.SDK_INT, SystemClock.elapsedRealtime())
+                    val file = saveToDownloads(context, "goodmiles-link-${LocalDate.now()}.txt", "text/plain", report.toByteArray())
+                    "Saved to Downloads as $file"
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    "Could not save the report. Check storage and try again."
+                } finally {
+                    saving = false
+                }
+            }
+        }, enabled = !saving)
+        if (health.retryAtMs != null) {
+            PrimaryButton("Retry now", { Dashboard.retryRequests.tryEmit(Unit) })
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(result ?: "The report includes connection statistics only.", style = label(15.sp))
 }
 
 private enum class Kind { Demo, Bluetooth, Network }

@@ -10,6 +10,14 @@ class StripStatusTest {
     )
 
     @Test
+    fun driveHeaderDistinguishesDemoFromLiveAndPreservesWarnings() {
+        assertEquals("Simulated readings", driveStatus(base).text)
+        assertEquals("Vehicle connected", driveStatus(base.copy(demo = false)).text)
+        val lost = Scenario.ConnectionLost.snapshot()
+        assertEquals(faultStatus(lost), driveStatus(lost))
+    }
+
+    @Test
     fun serviceStaysOffTheBlock() = assertEquals(null, stripStatus(base))
 
     @Test

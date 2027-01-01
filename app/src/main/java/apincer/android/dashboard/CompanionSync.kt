@@ -95,6 +95,13 @@ internal object CompanionSync {
         merge(parse(json), ServiceLog.backup(), ServiceLog::addFillUp, ServiceLog::recordServiceNamed)
     }
 
+    // One receipt ID cannot safely acknowledge two different drafts. Legacy rows have no ID.
+    private fun <T> List<T>.unambiguous(id: (T) -> Long?): List<T> {
+        val rows = distinct()
+        val counts = rows.mapNotNull(id).groupingBy { it }.eachCount()
+        return rows.filter { row -> id(row)?.let { counts[it] == 1 } ?: true }
+    }
+
     internal suspend fun merge(
         batch: CompanionSyncBatch,
         snapshot: MaintenanceBackup,
@@ -105,13 +112,13 @@ internal object CompanionSync {
         val fills = snapshot.fillUps.filter { it.carId == carId }.groupBy { it.km }.toMutableMap()
         val items = snapshot.items.filter { it.carId == carId }
         val services = snapshot.records.filter { it.kind == RecordKind.Service }.groupBy { it.itemId }
-        val saved = mutableSetOf<Pair<String, RecordRow>>()
+        val saved = mutableMapOf<Triple<String, Long, Int>, RecordRow>()
         val acceptedFills = mutableSetOf<Long>()
         val acceptedServices = mutableSetOf<Long>()
         var addedFills = 0
         var addedServices = 0
         val days = LocalDate.of(1, 1, 1).toEpochDay()..LocalDate.of(9999, 12, 31).toEpochDay()
-        for (f in batch.fillUps) {
+        for (f in batch.fillUps.unambiguous { it.id }) {
             if (f.km !in 1..MAX_KM || f.centilitres !in 1..MAX_CENTILITRES || f.epochDay !in days ||
                 (f.costThb != null && f.costThb !in 1..MAX_COST_THB)) continue
             val row = FillUpRow(carId = carId, epochDay = f.epochDay, km = f.km,
@@ -126,7 +133,7 @@ internal object CompanionSync {
             f.id?.let(acceptedFills::add)
         }
 
-        for (s in batch.services) {
+        for (s in batch.services.unambiguous { it.id }) {
             if (s.km !in 1..MAX_KM || s.itemName.isBlank() || s.epochDay !in days || (s.costThb ?: 0) < 0) continue
             val item = matchItem(items, s.itemName)
             val name = item?.name ?: s.itemName
@@ -135,13 +142,15 @@ internal object CompanionSync {
             } else s.notes
             val row = RecordRow(itemId = item?.id ?: 0, epochDay = s.epochDay, km = s.km,
                 kind = RecordKind.Service, workshop = s.workshop, costThb = s.costThb, notes = notes)
-            val key = name.lowercase(Locale.ROOT) to row
+            val key = Triple(name.lowercase(Locale.ROOT), s.epochDay, s.km)
             val existing = services[row.itemId].orEmpty().filter { it.km == s.km && it.epochDay == s.epochDay }
             if (existing.isNotEmpty()) {
                 if (existing.none { it.copy(id = 0, savedDay = row.savedDay) == row }) continue
-            } else if (key !in saved) {
+            } else if (key in saved) {
+                if (saved.getValue(key).copy(savedDay = row.savedDay) != row) continue
+            } else {
                 if (!saveService(carId, name, row)) continue
-                saved.add(key)
+                saved[key] = row
                 addedServices++
             }
             s.id?.let(acceptedServices::add)

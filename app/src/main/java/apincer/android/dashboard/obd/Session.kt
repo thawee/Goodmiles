@@ -1,5 +1,6 @@
 package apincer.android.dashboard.obd
 
+import apincer.android.dashboard.ConnectionStep
 import apincer.android.dashboard.Link
 import apincer.android.dashboard.Reading
 import java.io.IOException
@@ -13,7 +14,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +53,7 @@ class ObdSession(
     private val logged: suspend (DriveLogRow) -> Unit = {},
     private val hyundai: Boolean = false,
     private val enhanced: List<EnhancedSensor> = emptyList(),
+    private val retryRequests: SharedFlow<Unit>? = null,
 ) {
     private val _state = MutableStateFlow(VehicleState())
     val state: StateFlow<VehicleState> = _state
@@ -57,18 +61,25 @@ class ObdSession(
     suspend fun run(): Nothing {
         var attempt = 0
         while (true) {
+            val started = nowMs()
+            _state.update { it.copy(connectionStep = ConnectionStep.Opening, health = it.health.startAttempt(started)) }
             val problem = try {
                 coroutineScope { connect().use { poll(it) { attempt = 0 } } }
             } catch (e: IOException) {
                 e.message ?: e.javaClass.simpleName
             }
-            _state.update { it.copy(link = if (it.link == Link.Connected) Link.Lost else it.link, problem = problem) }
-            delay(BACKOFF_MS[minOf(attempt++, BACKOFF_MS.lastIndex)])
+            val waitMs = BACKOFF_MS[minOf(attempt++, BACKOFF_MS.lastIndex)]
+            val retryAt = nowMs() + waitMs
+            _state.update { it.copy(link = if (it.link == Link.Connected) Link.Lost else it.link,
+                problem = problem, connectionStep = ConnectionStep.Retrying, probe = ProbeState.Unavailable,
+                health = it.health.failed(retryAt, it.link, it.connectionStep)) }
+            if (retryRequests == null) delay(waitMs) else withTimeoutOrNull(waitMs) { retryRequests.first() }
         }
     }
 
     private suspend fun CoroutineScope.poll(transport: Transport, connected: () -> Unit): Nothing {
-        transport.open()
+        // Covers a stalled Bluetooth socket while allowing GATT's connect and service discovery timeouts.
+        withTimeoutOrNull(OPEN_MS) { transport.open() } ?: throw LinkLost("Adapter connection timed out")
         val elm = Elm(transport, this)
         suspend fun ask(command: String, timeoutMs: Long = REPLY_MS) = parseReply(command, elm.send(command, timeoutMs))
 
@@ -79,12 +90,14 @@ class ObdSession(
         if (known == null || (ask("ATSPA$known") as? Reply.Data)?.lines?.contains("OK") != true) ask("ATSP0")
         // The first request makes the adapter connect to the vehicle. With the ignition off it finds no protocol, so
         // keep asking: the head unit may start before the engine.
+        _state.update { it.copy(connectionStep = ConnectionStep.Waiting) }
         var pids = ask("0100", SEARCH_MS)
         while (supportedPidRange(pids, 0x00) == null) {
             delay(IGNITION_RETRY_MS)
             pids = ask("0100", SEARCH_MS)
         }
         // Each range says whether the next one exists. A range that is not answered ends the list rather than the connection.
+        _state.update { it.copy(connectionStep = ConnectionStep.Scanning) }
         val supported = supportedPids(pids, 0x00).toMutableSet()
         var base = 0x00
         var discovery = PidDiscovery.Complete
@@ -117,6 +130,7 @@ class ObdSession(
         _state.value = VehicleState(
             link = Link.Connected,
             protocol = (ask("ATDP") as? Reply.Data)?.lines?.firstOrNull(),
+            health = _state.value.health.connected(nowMs()),
             notReported = Signal.entries.filter { signal ->
                 signal !in polled && (signal.pid == null || discovery == PidDiscovery.Complete || signal.pid < base)
             }.toSet(),
@@ -289,6 +303,7 @@ class ObdSession(
 
     private companion object {
         val ENHANCED_SIGNALS = setOf(Signal.ExperimentalAtf, Signal.ExperimentalGear, Signal.ExperimentalSoot)
+        const val OPEN_MS = 30_000L
         const val REPLY_MS = 2_000L
         const val SEARCH_MS = 20_000L
         const val IGNITION_RETRY_MS = 5_000L

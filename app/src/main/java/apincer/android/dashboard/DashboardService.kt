@@ -193,6 +193,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                             ServiceLog.editCar(car.id) { it.copy(protocol = found) }
                         },
                         probeRequests = Dashboard.probeRequests,
+                        retryRequests = Dashboard.retryRequests,
                         stopped = { !Dashboard.currentSnapshot().moving },
                         probed = ProbeResults::append,
                         // The requests are Hyundai's own, so a switch to another car stops them whatever the setting.

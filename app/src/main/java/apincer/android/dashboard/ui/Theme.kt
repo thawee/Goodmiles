@@ -39,6 +39,7 @@ object Palette {
     val Primary get() = now.primary
     val Outline get() = now.outline
     val Track get() = now.track
+    val Instrument get() = if (day) Color(0xFF1664AF) else Color(0xFF76B9FF)
 }
 
 fun numeric(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text) =

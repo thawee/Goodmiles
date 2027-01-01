@@ -88,6 +88,8 @@ data class Snapshot(
     val extraReadings: Map<Signal, Reading<Double>> = emptyMap(),
     /** Elapsed continuous-driving minutes while a coffee break reminder is due; null otherwise. */
     val breakDueMinutes: Int? = null,
+    val connectionStep: ConnectionStep = ConnectionStep.Opening,
+    val retrySeconds: Long? = null,
 )
 
 /** Ignition on with the engine off: the van then reports 100 % engine load, which is not a fault. */
@@ -242,6 +244,17 @@ fun temperatureNote(limit: EngineLimit, reading: Reading<Int>, passed: Double?, 
 ).joinToString(" · ").ifEmpty { null }
 
 data class Status(val text: String, val level: Level)
+
+/** The demo selector stays visible even when a simulated fault takes priority. */
+fun driveStatus(s: Snapshot): Status = faultStatus(s)
+    ?: if (s.demo) Status("Simulated readings", Level.Notice) else Status("Vehicle connected", Level.Quiet)
+
+enum class ConnectionStep(val title: String, val hint: String) {
+    Opening("Connecting to adapter", "Looking for your OBD adapter."),
+    Retrying("Retrying connection", "Check the adapter power and connection settings."),
+    Waiting("Waiting for ignition", "Adapter found. Waiting for the vehicle to respond."),
+    Scanning("Reading vehicle sensors", "Checking which readings your vehicle supports."),
+}
 
 /**
  * The words shown beside the block, or null while nothing needs attention. Service reminders stay in the dashboard. An

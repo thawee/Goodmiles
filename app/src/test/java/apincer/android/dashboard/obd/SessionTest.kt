@@ -1,5 +1,6 @@
 package apincer.android.dashboard.obd
 
+import apincer.android.dashboard.ConnectionStep
 import apincer.android.dashboard.Link
 import apincer.android.dashboard.Reading
 import java.io.EOFException
@@ -7,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -257,6 +259,7 @@ class SessionTest {
         val s = session { FakeAdapter(backgroundScope) { if (it == "0100" && !ignitionOn) "SEARCHING...\rUNABLE TO CONNECT" else van(it) } }
         advanceTimeBy(60_000); runCurrent()
         assertEquals(Link.Connecting, s.state.value.link)
+        assertEquals(ConnectionStep.Waiting, s.state.value.connectionStep)
         ignitionOn = true
         advanceTimeBy(30_000); runCurrent()
         assertEquals(Link.Connected, s.state.value.link)
@@ -267,14 +270,60 @@ class SessionTest {
         val adapters = mutableListOf<FakeAdapter>()
         val s = session { FakeAdapter(backgroundScope, answer = ::van).also { adapters += it } }
         advanceTimeBy(5_000); runCurrent()
-        adapters.last().close()
-        // Noticed on the next request, which Speed's period keeps within 250 ms.
-        advanceTimeBy(300); runCurrent()
-        assertEquals(Link.Lost, s.state.value.link)
-        assertEquals(Reading.Missing, s.state.value.reading(Signal.Speed, testScheduler.currentTime))
-        advanceTimeBy(5_000); runCurrent()
-        assertEquals(2, adapters.size)
+        repeat(100) {
+            adapters.last().close()
+            advanceTimeBy(300); runCurrent()
+            assertEquals(Link.Lost, s.state.value.link)
+            assertEquals(ConnectionStep.Retrying, s.state.value.connectionStep)
+            assertEquals(Reading.Missing, s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+            advanceTimeBy(5_000); runCurrent()
+            assertEquals(Link.Connected, s.state.value.link)
+            assertTrue(s.state.value.reading(Signal.Speed, testScheduler.currentTime) is Reading.Value)
+        }
+        assertEquals(101, adapters.size)
+        assertEquals(101, s.state.value.health.connections)
+        assertEquals(100, s.state.value.health.drops)
+        assertNull(s.state.value.health.retryAtMs)
+    }
+
+    @Test
+    fun retryOnlyShortensTheActiveBackoffAndDoesNotQueueAnotherRestart() = runTest {
+        val retry = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var available = false
+        val s = ObdSession({
+            if (!available) throw EOFException("Offline")
+            FakeAdapter(backgroundScope, answer = ::van)
+        }, { testScheduler.currentTime }, retryRequests = retry)
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(8_100); runCurrent()
+        assertEquals(10L, s.state.value.health.retrySeconds(testScheduler.currentTime))
+        assertEquals(4, s.state.value.health.attempts)
+        assertEquals(0, s.state.value.health.drops)
+        available = true
+        retry.tryEmit(Unit)
+        retry.tryEmit(Unit)
+        advanceTimeBy(3_000); runCurrent()
         assertEquals(Link.Connected, s.state.value.link)
+        retry.tryEmit(Unit)
+        advanceTimeBy(11_000); runCurrent()
+        assertEquals(5, s.state.value.health.attempts)
+        assertEquals(1, s.state.value.health.connections)
+    }
+
+    @Test
+    fun stalledAdapterOpenTimesOutClosesAndRecovers() = runTest {
+        var closed = false
+        val stalled = object : Transport by FakeAdapter(backgroundScope, answer = ::van) {
+            override suspend fun open() = kotlinx.coroutines.awaitCancellation()
+            override fun close() { closed = true }
+        }
+        val s = session { if (closed) FakeAdapter(backgroundScope, answer = ::van) else stalled }
+        advanceTimeBy(30_500); runCurrent()
+        assertTrue(closed)
+        assertEquals("Adapter connection timed out", s.state.value.problem)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(Link.Connected, s.state.value.link)
+        assertEquals(2, s.state.value.health.attempts)
     }
 
     @Test

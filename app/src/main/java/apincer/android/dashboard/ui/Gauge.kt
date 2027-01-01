@@ -73,7 +73,7 @@ internal fun DrawScope.ring(
     fun arc(color: Color, degrees: Float) = drawArc(color, start, degrees, false, at(cx - r, cy - r), Size((2 * r).dp.toPx(), (2 * r).dp.toPx()),
         style = Stroke(width.dp.toPx(), cap = StrokeCap.Round))
     arc(Palette.Track, sweep)
-    if (value != null && share(value.toFloat()) > 0f) arc(if (high) Palette.Amber else Palette.Text, sweep * share(value.toFloat()))
+    if (value != null && share(value.toFloat()) > 0f) arc(if (high) Palette.Amber else Palette.Instrument, sweep * share(value.toFloat()))
     if (limit != null) {
         val angle = Math.toRadians((start + sweep * share(limit.toFloat())).toDouble())
         fun edge(d: Float) = at(cx + d * cos(angle).toFloat(), cy + d * sin(angle).toFloat())

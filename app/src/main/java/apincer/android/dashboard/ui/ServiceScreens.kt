@@ -833,17 +833,27 @@ internal fun ColumnScope.VehicleSettings(onChooseCar: (Long) -> Unit) {
         for (g in Gearbox.entries) Choice(g.label, car.gearbox == g) { ServiceLog.editCar(car.id) { it.copy(gearbox = g, maintenanceProfile = if (g == Gearbox.Automatic) it.maintenanceProfile else null) } }
     }
     Spacer(Modifier.height(12.dp))
-    Text("Fuel and gearbox decide the Maintenance items. Items with saved records always stay.", style = label(16.sp))
+    Text("Fuel and gearbox set the maintenance list. Saved items stay visible.", style = label(16.sp))
     Spacer(Modifier.height(12.dp))
-    Text("Diagnostics profile", style = label(16.sp, FontWeight.SemiBold, Palette.Text))
-    Spacer(Modifier.height(8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (profile in VehicleProfile.entries) Choice(profile.label, car.diagnosticsProfile == profile) {
-            ServiceLog.editCar(car.id) { it.withDiagnosticsProfile(profile) }
+    var choosingProfile by remember(car.id) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Diagnostics profile · ${car.diagnosticsProfile.label}", Modifier.weight(1f),
+            style = label(18.sp, FontWeight.SemiBold, Palette.Text))
+        HeaderButton(if (choosingProfile) "Close" else "Change", Modifier.height(52.dp)) {
+            choosingProfile = !choosingProfile
         }
     }
-    Spacer(Modifier.height(8.dp))
-    Text("Choose the vehicle family manually. Standard OBD-II support depends on the vehicle. This choice keeps your tank size and service schedules.", style = label(16.sp))
+    if (choosingProfile) {
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (profile in VehicleProfile.entries) Choice(profile.label, car.diagnosticsProfile == profile) {
+                if (car.diagnosticsProfile != profile) ServiceLog.editCar(car.id) { it.withDiagnosticsProfile(profile) }
+                choosingProfile = false
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Use Generic OBD-II if unsure. Changing profiles keeps your tank size and service schedules.", style = label(16.sp))
+    }
     val experimentalScope = when (car.diagnosticsProfile) {
         VehicleProfile.TOYOTA_HILUX_FORTUNER -> "Toyota 2016–20 GD diesel"
         VehicleProfile.ISUZU_DMAX_MUX -> "Isuzu 2008–20 diesel"
