@@ -1,5 +1,6 @@
 package apincer.android.dashboard
 
+import apincer.android.dashboard.obd.Signal
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -84,6 +85,7 @@ data class Snapshot(
     val alerts: Map<EngineLimit, Double> = emptyMap(),
     val ecuVoltageV: Reading<Double> = Reading.NotReported,
     val fuelRailPressureMpa: Reading<Double> = Reading.NotReported,
+    val extraReadings: Map<Signal, Reading<Double>> = emptyMap(),
     /** Elapsed continuous-driving minutes while a coffee break reminder is due; null otherwise. */
     val breakDueMinutes: Int? = null,
 )

@@ -114,6 +114,51 @@ class CarTest {
     }
 
     @Test
+    fun diagnosticProfilesPreserveOnlyTheLegacyH1SetupAndRespectExplicitChoices() {
+        assertEquals(VehicleProfile.HYUNDAI_H1, h1.diagnosticsProfile)
+        assertEquals(VehicleProfile.HYUNDAI_H1, CarRow.H1.diagnosticsProfile)
+        assertEquals(VehicleProfile.HYUNDAI_H1, golf.copy(maintenanceProfile = CarRow.H1_THAILAND_A2).diagnosticsProfile)
+        assertEquals(VehicleProfile.GENERIC, h1.copy(name = "Hyundai Staria").diagnosticsProfile)
+        assertEquals(VehicleProfile.GENERIC, h1.copy(name = "Toyota Hilux").diagnosticsProfile)
+        assertEquals(VehicleProfile.GENERIC, h1.copy(vehicleProfile = VehicleProfile.GENERIC.id).diagnosticsProfile)
+        assertEquals(VehicleProfile.GENERIC, h1.copy(vehicleProfile = "unknown").diagnosticsProfile)
+        assertEquals(VehicleProfile.GENERIC, CarRow.New.copy(name = "H-1").diagnosticsProfile)
+        for (profile in VehicleProfile.entries) {
+            assertEquals(profile, VehicleProfile.fromId(profile.id))
+            assertEquals(profile, golf.withDiagnosticsProfile(profile).copy(name = "Camper").diagnosticsProfile)
+        }
+    }
+
+    @Test
+    fun changingDiagnosticFamilyKeepsVehicleCalibrationButClearsOldProtocolAndExperimentalConsent() {
+        val before = CarRow.H1.copy(id = 8, protocol = "6", experimentalSensors = true, maintenanceProfile = CarRow.H1_THAILAND_A2)
+        val changed = before.withDiagnosticsProfile(VehicleProfile.TOYOTA_HILUX_FORTUNER)
+        assertEquals(VehicleProfile.TOYOTA_HILUX_FORTUNER, changed.diagnosticsProfile)
+        assertEquals(null, changed.protocol)
+        assertEquals(false, changed.experimentalSensors)
+        assertEquals(before.tankLitres, changed.tankLitres)
+        assertEquals(before.id, changed.id)
+        assertEquals(before.maintenanceProfile, changed.maintenanceProfile)
+        assertEquals(before.serviceItems, changed.serviceItems)
+        assertEquals(before, before.withDiagnosticsProfile(VehicleProfile.HYUNDAI_H1))
+        assertEquals(false, CarRow.New.experimentalSensors)
+    }
+
+    @Test
+    fun experimentalEligibilityRequiresTheSelectedFamilyFuelAndGearbox() {
+        val dieselAuto = CarRow.H1
+        for (profile in VehicleProfile.entries) {
+            val selected = dieselAuto.withDiagnosticsProfile(profile)
+            val supported = profile in setOf(VehicleProfile.TOYOTA_HILUX_FORTUNER, VehicleProfile.ISUZU_DMAX_MUX,
+                VehicleProfile.ISUZU_DMAX_MUX_2021, VehicleProfile.FORD_RANGER_EVEREST, VehicleProfile.MITSUBISHI_TRITON_PAJERO)
+            assertEquals(supported, selected.canUseExperimentalSensors)
+            assertEquals(false, selected.copy(fuel = Fuel.Petrol).canUseExperimentalSensors)
+            assertEquals(profile == VehicleProfile.TOYOTA_HILUX_FORTUNER, selected.copy(gearbox = Gearbox.Manual).canUseExperimentalSensors)
+            assertEquals(false, selected.experimentalSensors)
+        }
+    }
+
+    @Test
     fun thailandH1OilAndAutomaticFluidUseTheLocalSchedule() {
         val thailand = h1.copy(maintenanceProfile = CarRow.H1_THAILAND_A2)
         assertEquals(Schedule(10_000, 6), suggested("Engine oil", thailand))

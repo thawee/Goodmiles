@@ -38,6 +38,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import apincer.android.dashboard.obd.ObdSession
+import apincer.android.dashboard.obd.enhancedSensors
 import apincer.android.dashboard.obd.TcpTransport
 import apincer.android.dashboard.obd.Transport
 import apincer.android.dashboard.obd.bluetoothTransport
@@ -182,6 +183,7 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                 coroutineScope {
                     // Capture ownership once; a car switch cancels this session before starting the next.
                     var protocol = car.protocol
+                    val h1 = car.diagnosticsProfile == VehicleProfile.HYUNDAI_H1 && car.gearbox == Gearbox.Automatic
                     val session = ObdSession(
                         connect,
                         SystemClock::elapsedRealtime,
@@ -194,9 +196,10 @@ class DashboardService : LifecycleService(), SavedStateRegistryOwner {
                         stopped = { !Dashboard.currentSnapshot().moving },
                         probed = ProbeResults::append,
                         // The requests are Hyundai's own, so a switch to another car stops them whatever the setting.
-                        recording = { Dashboard.recordGearbox.value && car.isHyundai },
+                        recording = { Dashboard.recordGearbox.value && h1 },
                         logged = DriveRecording::append,
-                        hyundai = car.isHyundai,
+                        hyundai = h1,
+                        enhanced = enhancedSensors(car),
                     )
                     launch { session.state.collect { Dashboard.vehicle.value = it } }
                     // The log is how a van test is read back over adb.

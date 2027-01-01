@@ -13,8 +13,8 @@ android {
         applicationId "apincer.android.dashboard"
         minSdk 29
         targetSdk 37
-        versionCode 35
-        versionName "0.7.28-pilot"
+        versionCode 36
+        versionName "0.7.29-pilot"
     }
 
     compileOptions {

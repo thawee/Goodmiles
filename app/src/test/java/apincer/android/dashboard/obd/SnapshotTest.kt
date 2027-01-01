@@ -37,6 +37,25 @@ class SnapshotTest {
         assertEquals(Reading.Missing, s.coolantC)
     }
 
+    @Test
+    fun extraReadingsFollowCapabilityGatesStalenessAndDisconnects() {
+        val state = live.copy(
+            supported = setOf(0x5C),
+            enhancedSignals = setOf(Signal.ExperimentalAtf),
+            samples = live.samples + mapOf(
+                Signal.OilTemperature to Sample(90.0, 1_000),
+                Signal.ExperimentalAtf to Sample(60.0, 1_000),
+            ),
+        )
+        assertEquals(
+            mapOf(Signal.OilTemperature to Reading.Value(90.0), Signal.ExperimentalAtf to Reading.Value(60.0)),
+            state.snapshot(1_100).extraReadings,
+        )
+        assertEquals(setOf(Reading.Missing), state.snapshot(31_001).extraReadings.values.toSet())
+        assertEquals(setOf(Reading.Missing), state.copy(link = Link.Lost).snapshot(1_100).extraReadings.values.toSet())
+        assertTrue(live.snapshot(1_100).extraReadings.isEmpty())
+    }
+
     /** PID 0B is absolute pressure, so an idling diesel near sea level shows about 101 kPa, the same as the demo. */
     @Test
     fun manifoldPressureIsShownAbsolute() {

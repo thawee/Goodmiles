@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import java.io.EOFException
@@ -119,7 +120,7 @@ class GattTransport(
             BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
         }
         val started = if (Build.VERSION.SDK_INT >= 33) {
-            g.writeDescriptor(cccd, enable) == BluetoothGatt.GATT_SUCCESS
+            g.writeDescriptor(cccd, enable) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             cccd.value = enable
@@ -136,7 +137,7 @@ class GattTransport(
         for (piece in bytes.asList().chunked(20)) {
             val value = piece.toByteArray()
             val started = if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(writer, value, writer.writeType) == BluetoothGatt.GATT_SUCCESS
+                g.writeCharacteristic(writer, value, writer.writeType) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 writer.value = value

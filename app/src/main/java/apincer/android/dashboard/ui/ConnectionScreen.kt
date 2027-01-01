@@ -56,7 +56,9 @@ import apincer.android.dashboard.ProbeResults
 import apincer.android.dashboard.Reading
 import apincer.android.dashboard.ServiceLog
 import apincer.android.dashboard.Source
-import apincer.android.dashboard.isHyundai
+import apincer.android.dashboard.VehicleProfile
+import apincer.android.dashboard.Gearbox
+import apincer.android.dashboard.obd.PidDiscovery
 import apincer.android.dashboard.saveToDownloads
 import apincer.android.dashboard.obd.PROBE_SECONDS
 import apincer.android.dashboard.obd.ProbeState
@@ -138,16 +140,23 @@ internal fun ColumnScope.ConnectionScreen() = Row(Modifier.fillMaxWidth().weight
                 Detail("Protocol", v.protocol ?: "Not known yet")
                 Detail("Last reply from the vehicle", v.lastAnswerMs?.let { "${(now - it).coerceAtLeast(0) / 1_000} s ago" } ?: "None yet")
                 // The van's list of supported readings arrives with the first connection.
-                val known = !(v.link == Link.Connecting && v.supported.isEmpty())
-                Detail("Not reported by this vehicle", if (known) v.notReported.joinToString { it.label }.ifEmpty { "None" } else "Known once connected")
+                val known = v.pidDiscovery != PidDiscovery.Pending
+                Detail("Vehicle profile", log.car?.diagnosticsProfile?.label ?: "Unknown")
+                Detail("Standard PID scan", when (v.pidDiscovery) {
+                    PidDiscovery.Pending -> "Waiting for vehicle"
+                    PidDiscovery.Partial -> "Incomplete • some sensors still unknown"
+                    PidDiscovery.Complete -> "Complete"
+                })
+                Detail("Experimental requests", v.enhancedSignals.joinToString { it.label }.ifEmpty { "None active" })
+                Detail("Not reported by this vehicle", if (known) v.notReported.filter { it.pid != null }.joinToString { it.label }.ifEmpty { "None" } else "Known once connected")
                 Detail("Supported by this vehicle", if (known) v.supported.sorted().joinToString { "%02X".format(it) }.ifEmpty { "None" } else "Known once connected")
-                Detail("Fuel economy inputs", if (known) fuelEconomyInputs(v.supported) else "Known once connected")
+                Detail("Fuel economy inputs", if (v.pidDiscovery == PidDiscovery.Complete) fuelEconomyInputs(v.supported) else "Waiting for complete scan")
                 Detail("Last problem", v.problem ?: "None")
             }
             Spacer(Modifier.height(20.dp))
             Text("Pair a new adapter while parked with the engine running, then choose it here. It reconnects after each ignition-on. Readings the van does not report stay unavailable.", style = label(16.sp))
             // Its requests are Hyundai's own, so another make never sees it.
-            if (v != null && log.car?.isHyundai == true) {
+            if (v != null && log.car?.diagnosticsProfile == VehicleProfile.HYUNDAI_H1 && log.car?.gearbox == Gearbox.Automatic) {
                 ReadingsTest(v, now)
                 GearboxRecording(v)
             }

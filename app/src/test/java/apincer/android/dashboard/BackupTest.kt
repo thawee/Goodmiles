@@ -65,6 +65,31 @@ class BackupTest {
         rejects(backup.copy(cars = listOf(backup.cars.first().copy(maintenanceProfile = "unknown"))))
     }
 
+    @Test fun roundTripKeepsEachVehiclesProfileTankAndExperimentalChoice() {
+        val profiled = backup.copy(cars = backup.cars.map { car ->
+            if (car.id == 4L) car.copy(vehicleProfile = VehicleProfile.ISUZU_DMAX_MUX_2021.id, experimentalSensors = true, tankLitres = 80)
+            else car.copy(vehicleProfile = VehicleProfile.GENERIC.id, tankLitres = 55)
+        })
+        profiled.validate()
+        assertEquals(profiled, BackupCodec.fromTree(tree(profiled)))
+    }
+
+    @Test fun anOlderBackupKeepsLegacyH1AndDoesNotEnableExperimentalSensors() {
+        val old = tree(backup).toMutableMap()
+        old["cars"] = (old["cars"] as List<*>).map { (it as Map<*, *>) - "vehicleProfile" - "experimentalSensors" }
+        val restored = BackupCodec.fromTree(old)
+        assertEquals(backup, restored)
+        assertEquals(VehicleProfile.HYUNDAI_H1, restored.cars.first().diagnosticsProfile)
+        assertEquals(listOf(false, false), restored.cars.map { it.experimentalSensors })
+    }
+
+    @Test fun unknownDiagnosticProfilesAndNonBooleanExperimentalChoicesAreRejected() {
+        rejects(backup.copy(cars = listOf(backup.cars.first().copy(vehicleProfile = "unknown"))))
+        val old = tree(backup).toMutableMap()
+        old["cars"] = (old["cars"] as List<*>).map { (it as Map<*, *>) + ("experimentalSensors" to 1L) }
+        assertThrows(IllegalStateException::class.java) { BackupCodec.fromTree(old) }
+    }
+
     @Test fun anItemFromAnOlderBackupWithoutHiddenIsShown() {
         val old = tree(backup).toMutableMap()
         old["items"] = (old["items"] as List<*>).map { (it as Map<*, *>) - "hidden" }

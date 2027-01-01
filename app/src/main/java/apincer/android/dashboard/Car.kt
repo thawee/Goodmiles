@@ -2,6 +2,7 @@ package apincer.android.dashboard
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
 enum class Fuel(val label: String) { Diesel("Diesel"), Petrol("Petrol") }
 
@@ -13,6 +14,22 @@ val Fuel.grades: List<String>
     }
 
 enum class Gearbox(val label: String) { Automatic("Automatic"), Manual("Manual") }
+
+/** A manually selected diagnostic family; it never confirms an engine, market or service schedule. */
+enum class VehicleProfile(val id: String, val label: String) {
+    GENERIC("generic", "Generic OBD-II"),
+    HYUNDAI_H1("hyundai-h1", "Hyundai H-1"),
+    HYUNDAI_STARIA("hyundai-staria", "Hyundai Staria"),
+    TOYOTA_HILUX_FORTUNER("toyota-hilux-fortuner", "Toyota Hilux Revo / Fortuner"),
+    ISUZU_DMAX_MUX("isuzu-dmax-mux", "Isuzu D-Max / MU-X 2008–20"),
+    ISUZU_DMAX_MUX_2021("isuzu-dmax-mux-2021", "Isuzu D-Max / MU-X 2021+"),
+    FORD_RANGER_EVEREST("ford-ranger-everest", "Ford Ranger / Everest"),
+    MITSUBISHI_TRITON_PAJERO("mitsubishi-triton-pajero", "Mitsubishi Triton / Pajero Sport");
+
+    companion object {
+        fun fromId(id: String?): VehicleProfile? = entries.firstOrNull { it.id == id }
+    }
+}
 
 /**
  * A vehicle in the garage, with its own items, records and odometer. Fuel and gearbox decide which service items
@@ -29,7 +46,31 @@ data class CarRow(
     val maintenanceProfile: String? = null,
     /** Fuel tank capacity in litres, used to estimate rough remaining range from fill-up economy. */
     val tankLitres: Int? = null,
+    /** Null preserves the H-1 setup from older versions; new choices are explicit, including Generic. */
+    val vehicleProfile: String? = null,
+    @ColumnInfo(defaultValue = "0") val experimentalSensors: Boolean = false,
 ) {
+    val diagnosticsProfile: VehicleProfile
+        get() = VehicleProfile.fromId(vehicleProfile) ?: if (vehicleProfile == null &&
+            (name.contains("H-1", ignoreCase = true) || maintenanceProfile == H1_THAILAND_A2)
+        ) VehicleProfile.HYUNDAI_H1 else VehicleProfile.GENERIC
+
+    /** Eligibility only: manufacturer requests also require the separate experimentalSensors opt-in. */
+    val canUseExperimentalSensors: Boolean
+        get() = fuel == Fuel.Diesel && when (diagnosticsProfile) {
+            VehicleProfile.TOYOTA_HILUX_FORTUNER -> true
+            VehicleProfile.ISUZU_DMAX_MUX, VehicleProfile.ISUZU_DMAX_MUX_2021,
+            VehicleProfile.FORD_RANGER_EVEREST, VehicleProfile.MITSUBISHI_TRITON_PAJERO -> gearbox == Gearbox.Automatic
+            else -> false
+        }
+
+    /** A protocol and experimental consent belong to the family for which they were selected. */
+    fun withDiagnosticsProfile(profile: VehicleProfile): CarRow = copy(
+        vehicleProfile = profile.id,
+        experimentalSensors = if (diagnosticsProfile == profile) experimentalSensors else false,
+        protocol = if (diagnosticsProfile == profile) protocol else null,
+    )
+
     /** In Maintenance order. */
     val serviceItems: List<String>
         get() = buildList {
@@ -43,8 +84,8 @@ data class CarRow(
     companion object {
         const val NAME_LENGTH = 20
         val TANK_RANGE = 10..300
-        val New = CarRow(name = "My car", fuel = Fuel.Petrol, gearbox = Gearbox.Automatic)
-        val H1 = CarRow(name = "Hyundai H-1 2012", fuel = Fuel.Diesel, gearbox = Gearbox.Automatic, tankLitres = 75)
+        val New = CarRow(name = "My car", fuel = Fuel.Petrol, gearbox = Gearbox.Automatic, vehicleProfile = VehicleProfile.GENERIC.id)
+        val H1 = CarRow(name = "Hyundai H-1 2012", fuel = Fuel.Diesel, gearbox = Gearbox.Automatic, tankLitres = 75, vehicleProfile = VehicleProfile.HYUNDAI_H1.id)
         const val H1_THAILAND_A2 = "h1-thailand-2012-2017-a2-automatic"
     }
 }

@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 
 /**
  * What the app asks the van for. Periods and stale limits are DESIGN.md's starting targets, not measured adapter
- * capacity. [pid] null means the request is always allowed: the adapter's own voltage and the mandatory mode 03.
+ * capacity. [pid] is null for adapter voltage, mode 03 and separately gated manufacturer reads.
  */
 enum class Signal(val label: String, val command: String, val pid: Int?, val periodMs: Long, val staleMs: Long) {
     Speed("Speed", "010D", 0x0D, 250, 3_000),
@@ -27,12 +27,22 @@ enum class Signal(val label: String, val command: String, val pid: Int?, val per
     Battery("Battery", "ATRV", null, 5_000, 10_000),
     EcuVoltage("ECU supply voltage", "0142", 0x42, 5_000, 10_000),
     FuelRailPressure("Fuel rail pressure", "0123", 0x23, 2_000, 10_000),
+    OilTemperature("Engine oil", "015C", 0x5C, 10_000, 30_000),
+    FuelLevel("Fuel level", "012F", 0x2F, 10_000, 60_000),
+    FuelRate("Fuel rate", "015E", 0x5E, 2_000, 10_000),
+    Maf("Mass air flow", "0110", 0x10, 2_000, 10_000),
+    ExperimentalAtf("Experimental gearbox temperature", "", null, 10_000, 30_000),
+    ExperimentalGear("Experimental gear", "", null, 2_000, 10_000),
+    ExperimentalSoot("Experimental DPF soot", "", null, 10_000, 60_000),
     /** The check-engine lamp and the stored-code count. */
     Status("Check engine lamp", "0101", 0x01, 60_000, 180_000),
     StoredCodes("Stored codes", "03", null, 60_000, 180_000),
 }
 
 data class Sample(val value: Double, val atMs: Long)
+
+/** Partial means an advertised capability range did not answer; unscanned PIDs remain unknown. */
+enum class PidDiscovery { Pending, Complete, Partial }
 
 /** The live vehicle link. Times are monotonic milliseconds, so a clock change never makes a reading look fresh. */
 data class VehicleState(
@@ -43,6 +53,9 @@ data class VehicleState(
     val notReported: Set<Signal> = setOf(Signal.Atf),
     /** Every mode 01 PID the van reports, without the range PIDs 20, 40 and so on; empty until known. */
     val supported: Set<Int> = emptySet(),
+    val pidDiscovery: PidDiscovery = PidDiscovery.Pending,
+    /** Read-only experimental sensors explicitly enabled for this connection and protocol. */
+    val enhancedSignals: Set<Signal> = emptySet(),
     val samples: Map<Signal, Sample> = emptyMap(),
     val codes: List<String>? = null,
     /** Why the last connection attempt or session ended, for Connection details. */
@@ -82,6 +95,8 @@ fun VehicleState.snapshot(nowMs: Long): Snapshot {
         batteryV = reading(Signal.Battery, nowMs),
         ecuVoltageV = reading(Signal.EcuVoltage, nowMs),
         fuelRailPressureMpa = reading(Signal.FuelRailPressure, nowMs),
+        extraReadings = (listOf(Signal.OilTemperature, Signal.FuelLevel, Signal.FuelRate, Signal.Maf)
+            .filter { it.pid in supported } + enhancedSignals).associateWith { reading(it, nowMs) },
         manifoldKpa = whole(Signal.Manifold),
         baroKpa = whole(Signal.Baro),
         intakeC = whole(Signal.Intake),

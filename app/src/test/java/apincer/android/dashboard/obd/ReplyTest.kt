@@ -56,6 +56,10 @@ class ReplyTest {
         assertEquals(12.3, decode(Signal.Battery, parseReply("ATRV", "12.3V\r"))!!, 0.0)
         assertEquals(13.8, decode(Signal.EcuVoltage, parseReply("0142", "41 42 35 E8\r"))!!, 0.0)
         assertEquals(32.5, decode(Signal.FuelRailPressure, parseReply("0123", "41 23 0C B2\r"))!!, 0.0)
+        assertEquals(90.0, decode(Signal.OilTemperature, parseReply("015C", "41 5C 82\r"))!!, 0.0)
+        assertEquals(100.0, decode(Signal.FuelLevel, parseReply("012F", "41 2F FF\r"))!!, 0.0)
+        assertEquals(12.5, decode(Signal.FuelRate, parseReply("015E", "41 5E 00 FA\r"))!!, 0.0)
+        assertEquals(25.0, decode(Signal.Maf, parseReply("0110", "41 10 09 C4\r"))!!, 0.0)
     }
 
     @Test
@@ -65,6 +69,15 @@ class ReplyTest {
         assertNull(decode(Signal.FuelRailPressure, Reply.Data(listOf("41230C"))))
         assertNull(decode(Signal.Speed, Reply.NoData))
         assertNull(decode(Signal.Battery, Reply.Data(listOf("LV RESET"))))
+        assertNull(decode(Signal.FuelRate, Reply.Data(listOf("415E01"))))
+        assertNull(decode(Signal.Maf, Reply.Data(listOf("411009"))))
+        assertNull(decode(Signal.OilTemperature, Reply.NoData))
+    }
+
+    @Test
+    fun anUnreadableCapabilityBitmapIsUnknownRatherThanEmpty() {
+        assertNull(supportedPidRange(parseReply("0120", "41 20 00 00\r"), 0x20))
+        assertEquals(emptySet<Int>(), supportedPidRange(parseReply("0120", "41 20 00 00 00 00\r"), 0x20))
     }
 
     @Test

@@ -77,6 +77,8 @@ class Van:
         speed = 0 if self.args.parked or self.args.engine_off else max(0, 60 + 40 * math.sin(t / 20))
         rpm = 0 if self.args.engine_off else 800 + speed * 30
         supported = H1 if self.args.h1 else SUPPORTED + ((0x0F,) if self.args.intake else ())
+        if self.args.extra_sensors:
+            supported += (0x10, 0x2F, 0x5C, 0x5E)
         values = {base: mask(supported, base) for base in range(0, 0xA0, 0x20) if base == 0 or any(p > base for p in supported)}
         values.update({
             0x01: bytes([0x80 | len(CODES), 0x07, 0xE5, 0x00]),
@@ -94,6 +96,9 @@ class Van:
             values[0x33] = bytes([100])
             values[0x42] = (12_500 if self.args.engine_off else 13_800).to_bytes(2, "big")
             values[0x46] = bytes([31 + 40])
+        if self.args.extra_sensors:
+            values.update({0x10: bytes([4, 226]), 0x2F: bytes([153]), 0x5C: bytes([127]),
+                           0x5E: bytes([0, 0 if self.args.engine_off else 24])})
         return values.get(p)
 
     def ignition_on(self):
@@ -250,6 +255,7 @@ def main():
     parser.add_argument("--engine-off", action="store_true", help="ignition on, engine stopped: 0 km/h, 0 rpm, 100 %% load, as the H-1 reported")
     parser.add_argument("--intake", action="store_true", help="also report intake air temperature (0F)")
     parser.add_argument("--h1", action="store_true", help="report the H-1's supported list, including airflow (10), air pressure (33) and outside air (46)")
+    parser.add_argument("--extra-sensors", action="store_true", help="add simulated oil, fuel level/rate and MAF readings")
     parser.add_argument("--late", type=float, default=0, metavar="FRACTION", help="share of replies sent 2.5 s late")
     args = parser.parse_args()
     socketserver.TCPServer.allow_reuse_address = True

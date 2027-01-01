@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.net.toUri
+import apincer.android.dashboard.obd.Signal
 import apincer.android.dashboard.obd.snapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -80,6 +81,10 @@ class TelemetryProvider : ContentProvider() {
                 .add(expiringPaperText)
                 .add(continuousDriveMin)
                 .add(breakDue)
+                .add(snapshot?.extraReadings?.get(Signal.OilTemperature).doubleReading())
+                .add(snapshot?.extraReadings?.get(Signal.FuelLevel).doubleReading())
+                .add(snapshot?.extraReadings?.get(Signal.FuelRate).doubleReading())
+                .add(snapshot?.extraReadings?.get(Signal.Maf).doubleReading())
         }
     }
 
@@ -156,6 +161,10 @@ class TelemetryProvider : ContentProvider() {
             "expiring_paper",
             "continuous_drive_min",
             "break_due",
+            "oil_temp_c",
+            "fuel_level_pct",
+            "fuel_rate_lph",
+            "maf_gps",
         )
         val launcherPackages = setOf(
             "io.github.thawee.goodmiles.cabin",

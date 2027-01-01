@@ -76,6 +76,7 @@ import apincer.android.dashboard.EngineLimit
 import apincer.android.dashboard.FillUpForm
 import apincer.android.dashboard.FuelSession
 import apincer.android.dashboard.Gearbox
+import apincer.android.dashboard.obd.Signal
 import apincer.android.dashboard.Level
 import apincer.android.dashboard.Link
 import apincer.android.dashboard.R
@@ -327,7 +328,7 @@ private fun ColumnScope.Drive(s: Snapshot, speedSource: SpeedSource, onScreen: (
             Row(Modifier.fillMaxWidth().weight(1.75f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
                 DriveTemperature(s, EngineLimit.Coolant, warnings, "Coolant", s.coolantC, s.coolantRising, R.drawable.ic_coolant, m)
-                if (s.car?.gearbox != Gearbox.Manual) {
+                if (s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported) {
                     DriveTemperature(s, EngineLimit.Atf, warnings, "Gearbox (ATF)", s.atfC, s.atfRising, R.drawable.ic_gearbox, m)
                 }
             }
@@ -532,14 +533,26 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
         }
     }
     Column(Modifier.weight(0.62f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Intake air beside outside air, so a hot intake reads against the weather.
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val m = Modifier.weight(1f).fillMaxHeight()
-            if (s.car?.gearbox != Gearbox.Manual) Metric("Gearbox (ATF)", s.atfC, "°C", m, icon = R.drawable.ic_gearbox, valueColor = s.tint(EngineLimit.Atf), note = UNCONFIRMED.takeIf { s.atfC is Reading.Value }, noteColor = Palette.Muted, noteLine = true)
-            Metric("Intake air", s.intakeC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
-            Metric("Outside air", s.outsideC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
-            val baro = s.baroKpa
-            Metric("Air pressure", baro, "kPa", m, note = (baro as? Reading.Value)?.value?.let(::altitudeText), noteColor = Palette.Muted, noteLine = true)
+        var showMore by remember(s.car?.id, s.extraReadings.keys) { mutableStateOf(false) }
+        if (s.extraReadings.isNotEmpty()) {
+            HeaderButton(if (showMore) "Engine overview" else "More sensors (${s.extraReadings.size})", Modifier.height(48.dp)) {
+                showMore = !showMore
+            }
+        }
+        if (showMore) {
+            ExtraSensors(s.extraReadings)
+            return@Column
+        }
+        val showAtf = s.car?.gearbox != Gearbox.Manual && s.atfC != Reading.NotReported
+        if (showAtf || listOf(s.intakeC, s.outsideC, s.baroKpa).any { it != Reading.NotReported }) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight()
+                if (showAtf) Metric("Gearbox (ATF)", s.atfC, "°C", m, icon = R.drawable.ic_gearbox, valueColor = s.tint(EngineLimit.Atf), note = UNCONFIRMED.takeIf { s.atfC is Reading.Value }, noteColor = Palette.Muted, noteLine = true)
+                if (s.intakeC != Reading.NotReported) Metric("Intake air", s.intakeC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
+                if (s.outsideC != Reading.NotReported) Metric("Outside air", s.outsideC, "°C", m, icon = R.drawable.ic_thermometer, noteLine = true)
+                val baro = s.baroKpa
+                if (baro != Reading.NotReported) Metric("Air pressure", baro, "kPa", m, note = (baro as? Reading.Value)?.value?.let(::altitudeText), noteColor = Palette.Muted, noteLine = true)
+            }
         }
         val boost = s.baroKpa != Reading.NotReported
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -572,6 +585,28 @@ private fun ColumnScope.Engine(s: Snapshot) = Row(Modifier.fillMaxWidth().weight
             style = label(15.sp),
         )
     }
+}
+
+@Composable
+private fun ColumnScope.ExtraSensors(readings: Map<Signal, Reading<Double>>) {
+    for (group in readings.entries.chunked(if (readings.size == 4) 2 else 3)) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for ((signal, value) in group) {
+                val m = Modifier.weight(1f).fillMaxHeight()
+                when (signal) {
+                    Signal.OilTemperature -> Metric("Engine oil", value, "°C", m)
+                    Signal.FuelLevel -> Metric("Fuel level", value, "%", m)
+                    Signal.FuelRate -> Metric("Fuel rate", value, "L/h", m, decimals = 1, widest = "888.8")
+                    Signal.Maf -> Metric("Mass air flow", value, "g/s", m, decimals = 1, widest = "888.8")
+                    Signal.ExperimentalAtf -> Metric("Gearbox (ATF)", value, "°C", m, note = "Experimental")
+                    Signal.ExperimentalGear -> Metric("Forward gear", value, "", m, note = "Experimental")
+                    Signal.ExperimentalSoot -> Metric("DPF soot", value, "%", m, note = "Experimental")
+                    else -> Unit
+                }
+            }
+        }
+    }
+    Text("A dash means no fresh reading. Experimental values are unverified and never trigger alerts.", style = label(15.sp))
 }
 
 @Composable

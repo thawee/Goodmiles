@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -66,5 +67,29 @@ class ConnectionTargetTest {
         assertEquals(false, "Spark plugs" in car.serviceItems)
         assertEquals(true, "Gearbox fluid" in car.serviceItems)
         assertEquals(false, "Clutch fluid" in car.serviceItems)
+    }
+
+    @Test
+    fun changingDiagnosticsOrDrivetrainRestartsButTankAndServiceSettingsDoNot() = runTest {
+        val cars = MutableStateFlow<CarRow?>(CarRow.H1.copy(id = 1))
+        val sources = MutableStateFlow<Source>(Source.Network("adapter", 35000))
+        val connected = mutableListOf<ConnectionTarget>()
+        backgroundScope.launch { connectionTargets(sources, cars).collect { connected += it } }
+        runCurrent()
+        cars.value = cars.value!!.copy(tankLitres = 80, maintenanceProfile = CarRow.H1_THAILAND_A2)
+        runCurrent()
+        assertEquals(1, connected.size)
+        cars.value = cars.value!!.withDiagnosticsProfile(VehicleProfile.ISUZU_DMAX_MUX_2021)
+        runCurrent()
+        assertEquals(2, connected.size)
+        cars.value = cars.value!!.copy(experimentalSensors = true)
+        runCurrent()
+        assertEquals(3, connected.size)
+        cars.value = cars.value!!.copy(gearbox = Gearbox.Manual)
+        runCurrent()
+        assertEquals(4, connected.size)
+        cars.value = cars.value!!.copy(fuel = Fuel.Petrol)
+        runCurrent()
+        assertEquals(5, connected.size)
     }
 }

@@ -71,6 +71,7 @@ import apincer.android.dashboard.Tank
 import apincer.android.dashboard.CarRow
 import apincer.android.dashboard.Fuel
 import apincer.android.dashboard.Gearbox
+import apincer.android.dashboard.VehicleProfile
 import apincer.android.dashboard.assess
 import apincer.android.dashboard.suggested
 import apincer.android.dashboard.usesThailandH1Schedule
@@ -833,6 +834,41 @@ internal fun ColumnScope.VehicleSettings(onChooseCar: (Long) -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     Text("Fuel and gearbox decide the Maintenance items. Items with saved records always stay.", style = label(16.sp))
+    Spacer(Modifier.height(12.dp))
+    Text("Diagnostics profile", style = label(16.sp, FontWeight.SemiBold, Palette.Text))
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (profile in VehicleProfile.entries) Choice(profile.label, car.diagnosticsProfile == profile) {
+            ServiceLog.editCar(car.id) { it.withDiagnosticsProfile(profile) }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Choose the vehicle family manually. Standard OBD-II support depends on the vehicle. This choice keeps your tank size and service schedules.", style = label(16.sp))
+    val experimentalScope = when (car.diagnosticsProfile) {
+        VehicleProfile.TOYOTA_HILUX_FORTUNER -> "Toyota 2016–20 GD diesel"
+        VehicleProfile.ISUZU_DMAX_MUX -> "Isuzu 2008–20 diesel"
+        VehicleProfile.ISUZU_DMAX_MUX_2021 -> "Isuzu RG/RJ 2021+ diesel"
+        VehicleProfile.FORD_RANGER_EVEREST -> "Ford Ranger PX2/PX3 automatic"
+        VehicleProfile.MITSUBISHI_TRITON_PAJERO -> "Mitsubishi MQ/MR 4N15 automatic"
+        else -> null
+    }
+    if (experimentalScope != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Switch(
+                checked = car.experimentalSensors,
+                onCheckedChange = { enabled -> ServiceLog.editCar(car.id) { it.copy(experimentalSensors = enabled) } },
+                enabled = car.canUseExperimentalSensors,
+                modifier = Modifier.semantics { contentDescription = "Experimental sensors for $experimentalScope" },
+            )
+            Text("Experimental sensors: $experimentalScope", style = label(16.sp))
+        }
+        if (!car.canUseExperimentalSensors) Text(
+            if (car.diagnosticsProfile == VehicleProfile.TOYOTA_HILUX_FORTUNER) "Diesel fuel is required."
+            else "Diesel fuel and an automatic gearbox are required.",
+            style = label(16.sp, color = Palette.Amber),
+        )
+        Text("Enable only when the engine and generation match. Manufacturer readings are unverified on your vehicle and may be unavailable. Changing the profile, fuel or gearbox turns this off.", style = label(16.sp))
+    }
     Spacer(Modifier.height(12.dp))
     Text("Fuel tank size (for rough range)", style = label(16.sp, FontWeight.SemiBold, Palette.Text))
     Spacer(Modifier.height(8.dp))

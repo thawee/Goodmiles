@@ -68,10 +68,16 @@ private fun Reply.pidBytes(pid: Int): List<List<Int>> =
  * PIDs [base]+1 to [base]+32 from the request for PID [base] (`0100`, `0120`, ...), merged across every ECU that
  * answered. The last one is set when the next range can be asked for.
  */
-fun supportedPids(reply: Reply, base: Int): Set<Int> = reply.pidBytes(base).filter { it.size >= 4 }.flatMap { b ->
-    val mask = (b[0].toLong() shl 24) or (b[1].toLong() shl 16) or (b[2].toLong() shl 8) or b[3].toLong()
-    (1..32).filter { mask and (1L shl (32 - it)) != 0L }.map { base + it }
-}.toSet()
+fun supportedPids(reply: Reply, base: Int): Set<Int> = supportedPidRange(reply, base).orEmpty()
+
+/** Null distinguishes an unreadable bitmap from an ECU reporting no supported PIDs in this range. */
+internal fun supportedPidRange(reply: Reply, base: Int): Set<Int>? {
+    val answers = reply.pidBytes(base).filter { it.size >= 4 }.ifEmpty { return null }
+    return answers.flatMap { b ->
+        val mask = (b[0].toLong() shl 24) or (b[1].toLong() shl 16) or (b[2].toLong() shl 8) or b[3].toLong()
+        (1..32).filter { mask and (1L shl (32 - it)) != 0L }.map { base + it }
+    }.toSet()
+}
 
 /** `ATDPN` prints the protocol number, prefixed with `A` when it was found automatically. Protocols 6 to C are CAN. */
 fun isCan(protocolNumber: String?): Boolean = protocolNumber?.toIntOrNull(16) in 6..12
@@ -93,8 +99,10 @@ fun decode(signal: Signal, reply: Reply): Double? {
             val raw = b[0] * 256 + b[1]
             if (signal == Signal.EcuVoltage) raw / 1_000.0 else raw / 100.0
         } else null
-        Signal.Coolant, Signal.Intake, Signal.Ambient -> b.getOrNull(0)?.minus(40)?.toDouble()
-        Signal.Load -> b.getOrNull(0)?.times(100.0)?.div(255)
+        Signal.Coolant, Signal.Intake, Signal.Ambient, Signal.OilTemperature -> b.getOrNull(0)?.minus(40)?.toDouble()
+        Signal.Load, Signal.FuelLevel -> b.getOrNull(0)?.times(100.0)?.div(255)
+        Signal.FuelRate -> if (b.size >= 2) (b[0] * 256 + b[1]) / 20.0 else null
+        Signal.Maf -> if (b.size >= 2) (b[0] * 256 + b[1]) / 100.0 else null
         Signal.Manifold, Signal.Baro -> b.getOrNull(0)?.toDouble()
         else -> null
     }

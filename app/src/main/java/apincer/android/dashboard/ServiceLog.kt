@@ -214,7 +214,16 @@ private val TANK_LITRES = object : Migration(6, 7) {
     }
 }
 
-@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class, PreTripCheckRow::class], version = 7, exportSchema = true)
+private val VEHICLE_PROFILE = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `car` ADD COLUMN `vehicleProfile` TEXT")
+        db.execSQL("ALTER TABLE `car` ADD COLUMN `experimentalSensors` INTEGER NOT NULL DEFAULT 0")
+        // Freeze only the legacy H-1 setup; other vehicle names never select manufacturer requests.
+        db.execSQL("UPDATE `car` SET `vehicleProfile` = CASE WHEN instr(lower(`name`), 'h-1') > 0 OR `maintenanceProfile` = 'h1-thailand-2012-2017-a2-automatic' THEN 'hyundai-h1' ELSE 'generic' END")
+    }
+}
+
+@Database(entities = [CarRow::class, ItemRow::class, RecordRow::class, OdometerRow::class, FillUpRow::class, PreTripCheckRow::class], version = 8, exportSchema = true)
 abstract class ServiceDb : RoomDatabase() {
     abstract fun dao(): ServiceDao
 }
@@ -264,7 +273,7 @@ object ServiceLog {
         VehiclePapersStore.open(context)
         if (::db.isInitialized) return
         this.chosen = chosen
-        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE, TANK_LITRES).build()
+        db = Room.databaseBuilder(context.applicationContext, ServiceDb::class.java, "service.db").addMigrations(GARAGE, HIDDEN, FILLUPS, PRICES, MAINTENANCE_PROFILE, TANK_LITRES, VEHICLE_PROFILE).build()
         val now = flow { while (true) { emit(LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
         scope.launch {
             try {
@@ -443,7 +452,10 @@ object ServiceLog {
     fun editCar(id: Long, change: (CarRow) -> CarRow) {
         edits.trySend {
             val before = dao.car(id) ?: return@trySend
-            val after = change(before).copy(id = id)
+            val changed = change(before).copy(id = id)
+            val after = if (changed.diagnosticsProfile != before.diagnosticsProfile || changed.fuel != before.fuel || changed.gearbox != before.gearbox) {
+                changed.copy(experimentalSensors = false, protocol = null)
+            } else changed
             dao.updateCar(after)
             if (after.serviceItems != before.serviceItems) matchItems(after)
         }

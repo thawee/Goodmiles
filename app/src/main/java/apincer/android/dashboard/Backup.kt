@@ -45,6 +45,7 @@ internal data class MaintenanceBackup(
             require(it.protocol == null || it.protocol.matches(Regex("[1-9A-C]"))) { "Backup contains an invalid OBD protocol." }
             require(it.maintenanceProfile == null || it.maintenanceProfile == CarRow.H1_THAILAND_A2) { "Backup contains an unsupported maintenance profile." }
             require(it.tankLitres == null || it.tankLitres in CarRow.TANK_RANGE) { "Backup contains an invalid tank size." }
+            require(it.vehicleProfile == null || VehicleProfile.fromId(it.vehicleProfile) != null) { "Backup contains an unsupported vehicle profile." }
         }
         items.forEach {
             require(it.carId in carIds && it.name.isNotBlank() && it.name.length <= 200 && it.position >= 0) { "Backup contains an invalid maintenance item." }
@@ -107,6 +108,8 @@ internal object BackupCodec {
                 listOfNotNull(
                     it.maintenanceProfile?.let { profile -> "maintenanceProfile" to profile },
                     it.tankLitres?.let { tank -> "tankLitres" to tank },
+                    it.vehicleProfile?.let { profile -> "vehicleProfile" to profile },
+                    "experimentalSensors" to it.experimentalSensors,
                 )
         },
         "items" to backup.items.map { mapOf("id" to it.id, "carId" to it.carId, "name" to it.name, "position" to it.position, "everyKm" to it.everyKm, "everyMonths" to it.everyMonths, "soonKm" to it.soonKm, "soonDays" to it.soonDays, "hidden" to it.hidden) },
@@ -161,8 +164,8 @@ internal object BackupCodec {
         require(root.string("format") == "goodmiles-maintenance" && root.number("version") == VERSION.toLong()) { "Unsupported backup format or version." }
         return MaintenanceBackup(
             root.rows("cars").map { row ->
-                row.fields("id", "name", "fuel", "gearbox", "protocol", optional = setOf("maintenanceProfile", "tankLitres"))
-                CarRow(row.number("id"), row.string("name"), enumValueOf(row.string("fuel")), enumValueOf(row.string("gearbox")), row.optionalString("protocol"), row.optionalString("maintenanceProfile"), row.optionalInt("tankLitres"))
+                row.fields("id", "name", "fuel", "gearbox", "protocol", optional = setOf("maintenanceProfile", "tankLitres", "vehicleProfile", "experimentalSensors"))
+                CarRow(row.number("id"), row.string("name"), enumValueOf(row.string("fuel")), enumValueOf(row.string("gearbox")), row.optionalString("protocol"), row.optionalString("maintenanceProfile"), row.optionalInt("tankLitres"), row.optionalString("vehicleProfile"), row.optionalBoolean("experimentalSensors") ?: false)
             },
             root.rows("items").map { row ->
                 // Backups made before items could be hidden have no hidden field.

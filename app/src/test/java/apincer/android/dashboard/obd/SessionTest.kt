@@ -177,6 +177,68 @@ class SessionTest {
         assertTrue("0160" !in adapter.sent)
         assertEquals(Link.Connected, s.state.value.link)
         assertEquals(setOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D), s.state.value.supported)
+        assertEquals(PidDiscovery.Partial, s.state.value.pidDiscovery)
+        assertEquals(Reading.Missing, s.state.value.reading(Signal.OilTemperature, testScheduler.currentTime))
+        assertEquals(Reading.NotReported, s.state.value.reading(Signal.Maf, testScheduler.currentTime))
+    }
+
+    @Test
+    fun genericExtraReadingsArePolledOnlyWhenAdvertised() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100" -> "41 00 98 39 00 01"
+                "0120" -> "41 20 00 02 00 01"
+                "0140" -> "41 40 00 00 00 14"
+                "0110" -> "41 10 09 C4"
+                "012F" -> "41 2F FF"
+                "015C" -> "41 5C 82"
+                "015E" -> "41 5E 00 FA"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(PidDiscovery.Complete, s.state.value.pidDiscovery)
+        assertEquals(
+            mapOf(Signal.Maf to Reading.Value(25.0), Signal.FuelLevel to Reading.Value(100.0),
+                Signal.OilTemperature to Reading.Value(90.0), Signal.FuelRate to Reading.Value(12.5)),
+            s.state.value.snapshot(testScheduler.currentTime).extraReadings,
+        )
+        assertTrue("0160" !in adapter.sent)
+    }
+
+    @Test
+    fun discoveryFollowsTheFinalSaeRangeWithoutPollingUnknownPids() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100", "0120", "0140", "0160", "0180", "01A0", "01C0" -> "41 ${it.takeLast(2)} 00 00 00 01"
+                "01E0" -> "41 E0 80 00 00 00"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(setOf(0xE1), s.state.value.supported)
+        assertEquals(PidDiscovery.Complete, s.state.value.pidDiscovery)
+        assertEquals(1, adapter.sent.count { it == "01E0" })
+        assertTrue("01E1" !in adapter.sent && "0110" !in adapter.sent && "015E" !in adapter.sent)
+        assertTrue(s.state.value.snapshot(testScheduler.currentTime).extraReadings.isEmpty())
+    }
+
+    @Test
+    fun aTruncatedCapabilityBlockDoesNotInventUnsupportedReadings() = runTest {
+        val adapter = FakeAdapter(backgroundScope) {
+            when (it) {
+                "0100" -> "41 00 98 38 00 01"
+                "0120" -> "41 20 00 00"
+                else -> van(it)
+            }
+        }
+        val s = session { adapter }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(PidDiscovery.Partial, s.state.value.pidDiscovery)
+        assertEquals(Reading.Missing, s.state.value.reading(Signal.FuelLevel, testScheduler.currentTime))
+        assertTrue("0140" !in adapter.sent && "012F" !in adapter.sent)
     }
 
     @Test
@@ -248,7 +310,7 @@ class SessionTest {
         runs: MutableList<ProbeRun>,
         stopped: () -> Boolean = { true },
         connect: () -> Transport,
-    ) = ObdSession(connect, { testScheduler.currentTime }, probeRequests = requests, stopped = stopped, probed = { runs += it })
+    ) = ObdSession(connect, { testScheduler.currentTime }, probeRequests = requests, stopped = stopped, probed = { runs += it }, hyundai = true)
         .also { backgroundScope.launch { it.run() } }
 
     @Test
@@ -369,7 +431,7 @@ class SessionTest {
         // Saving suspends, as a database write does, so it fails in a cancelled coroutine unless shielded.
         val s = ObdSession(
             { FakeAdapter(backgroundScope, replyMs = { if (it.startsWith("2")) 1_000 else 20 }, answer = ::van) },
-            { testScheduler.currentTime }, probeRequests = requests, probed = { yield(); runs += it },
+            { testScheduler.currentTime }, probeRequests = requests, probed = { yield(); runs += it }, hyundai = true,
         )
         val job = backgroundScope.launch { s.run() }
         advanceTimeBy(5_000); runCurrent()
@@ -404,7 +466,7 @@ class SessionTest {
     }
 
     private fun TestScope.recording(rows: MutableList<DriveLogRow>, on: () -> Boolean = { true }, connect: () -> Transport) =
-        ObdSession(connect, { testScheduler.currentTime }, recording = on, logged = { rows += it }).also { backgroundScope.launch { it.run() } }
+        ObdSession(connect, { testScheduler.currentTime }, recording = on, logged = { rows += it }, hyundai = true).also { backgroundScope.launch { it.run() } }
 
     @Test
     fun theRecorderSendsItsListEveryTenSecondsWhileMovingThenTheBroadcastHeader() = runTest {
@@ -413,7 +475,8 @@ class SessionTest {
         val s = recording(rows) { adapter }
         advanceTimeBy(25_000); runCurrent()
         val turn = DRIVE_LOG_COMMANDS + BROADCAST_HEADER
-        val starts = adapter.sent.indices.filter { adapter.sent[it] == "ATSH7E1" }
+        // 21A1 belongs only to the recorder; the live ATF poll also starts with ATSH7E1, 21A0.
+        val starts = adapter.sent.indices.filter { adapter.sent[it] == "21A1" }.map { it - 2 }
         assertEquals(2, starts.size)
         for (start in starts) {
             assertEquals(turn, adapter.sent.subList(start, start + turn.size))
@@ -433,7 +496,8 @@ class SessionTest {
         val adapter = FakeAdapter(backgroundScope, answer = ::h1)
         recording(rows, { on }) { adapter }
         advanceTimeBy(30_000); runCurrent()
-        assertTrue(adapter.sent.none { it.startsWith("21") || it.startsWith("ATSH7E") } && rows.isEmpty())
+        assertTrue(adapter.sent.none { it == "21A1" || it == "2101" || it == "ATSH7E0" } && rows.isEmpty())
+        assertTrue("21A0" in adapter.sent)
         on = true
         advanceTimeBy(1_000); runCurrent()
         assertEquals(1, rows.size)
@@ -538,6 +602,93 @@ class SessionTest {
         assertTrue(rows.size >= 5)
         // Only the reads before the recorder's first turn are extra.
         assertTrue(adapter.sent.count { it == "21A0" } <= rows.size + 2)
+    }
+
+    private fun experimentalAtf() = EnhancedSensor(Signal.ExperimentalAtf, "ATSH7E0", "2182") { bytes ->
+        bytes.firstOrNull()?.minus(40)?.toDouble()
+    }
+
+    @Test
+    fun anEnabledEnhancedReadRestoresTheHeaderAndDoesNotEnableHyundaiTools() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "2182") "61 82 64" else van(it) }
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        val rows = mutableListOf<DriveLogRow>()
+        val runs = mutableListOf<ProbeRun>()
+        val s = ObdSession(
+            { adapter }, { testScheduler.currentTime }, probeRequests = requests,
+            probed = { runs += it }, recording = { true }, logged = { rows += it },
+            enhanced = listOf(experimentalAtf()),
+        )
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(5_000); runCurrent()
+        requests.trySend(Unit)
+        advanceTimeBy(15_000); runCurrent()
+        val read = adapter.sent.indexOf("2182")
+        assertTrue(read > 0)
+        assertEquals("ATSH7E0", adapter.sent[read - 1])
+        assertEquals(BROADCAST_HEADER, adapter.sent[read + 1])
+        assertEquals(Reading.Value(60.0), s.state.value.snapshot(testScheduler.currentTime).extraReadings[Signal.ExperimentalAtf])
+        assertEquals(ProbeState.Unavailable, s.state.value.probe)
+        assertTrue(runs.isEmpty() && rows.isEmpty() && "21A0" !in adapter.sent && "ATH1" !in adapter.sent)
+    }
+
+    @Test
+    fun enhancedReadsStayDisabledOutsideTheirValidatedProtocol() = runTest {
+        for (protocol in listOf("8", "7", "3")) {
+            val adapter = FakeAdapter(backgroundScope) { if (it == "ATDPN") protocol else van(it) }
+            val s = ObdSession({ adapter }, { testScheduler.currentTime }, enhanced = listOf(experimentalAtf()))
+            backgroundScope.launch { s.run() }
+            advanceTimeBy(5_000); runCurrent()
+            assertTrue("2182" !in adapter.sent && "ATSH7E0" !in adapter.sent)
+            assertEquals(Reading.NotReported, s.state.value.reading(Signal.ExperimentalAtf, testScheduler.currentTime))
+            assertTrue(s.state.value.snapshot(testScheduler.currentTime).extraReadings.isEmpty())
+        }
+    }
+
+    @Test
+    fun aRejectedEnhancedHeaderNeverSendsTheReadAndBacksOff() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "ATSH7E0") "?" else van(it) }
+        val s = ObdSession({ adapter }, { testScheduler.currentTime }, enhanced = listOf(experimentalAtf()))
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(50_000); runCurrent()
+        assertEquals(GIVE_UP_AFTER, adapter.sent.count { it == "ATSH7E0" })
+        assertTrue("2182" !in adapter.sent)
+        assertEquals(Reading.Missing, s.state.value.reading(Signal.ExperimentalAtf, testScheduler.currentTime))
+        assertEquals(Reading.Value(50.0), s.state.value.reading(Signal.Speed, testScheduler.currentTime))
+    }
+
+    @Test
+    fun aRefusedEnhancedReadBacksOffAndNeverBecomesATemperature() = runTest {
+        val adapter = FakeAdapter(backgroundScope) { if (it == "2182") "7F 21 12" else van(it) }
+        val s = ObdSession({ adapter }, { testScheduler.currentTime }, enhanced = listOf(experimentalAtf()))
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(50_000); runCurrent()
+        assertEquals(GIVE_UP_AFTER, adapter.sent.count { it == "2182" })
+        assertEquals(Reading.Missing, s.state.value.reading(Signal.ExperimentalAtf, testScheduler.currentTime))
+        assertEquals(Link.Connected, s.state.value.link)
+    }
+
+    @Test
+    fun aFailedEnhancedHeaderRestoreReconnectsBeforeAnotherBroadcastRead() = runTest {
+        val adapters = mutableListOf<FakeAdapter>()
+        val s = ObdSession(
+            {
+                var restore = false
+                FakeAdapter(backgroundScope) {
+                    when {
+                        it == "2182" -> { restore = true; "61 82 64" }
+                        it == BROADCAST_HEADER && restore -> "?"
+                        else -> van(it)
+                    }
+                }.also { adapters += it }
+            },
+            { testScheduler.currentTime }, enhanced = listOf(experimentalAtf()),
+        )
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(adapters.size >= 2)
+        val first = adapters.first().sent
+        assertEquals(listOf(BROADCAST_HEADER), first.drop(first.indexOf("2182") + 1))
     }
 
     private fun cellOf(row: DriveLogRow, column: String) = DRIVE_LOG_HEADER.split(",").zip(row.csv().split(",")).toMap()[column]

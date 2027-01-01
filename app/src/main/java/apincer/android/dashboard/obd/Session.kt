@@ -32,7 +32,7 @@ internal const val BROADCAST_HEADER = "ATSH7DF"
 
 /**
  * Connects, sets the adapter up, polls the van and reconnects with backoff whenever the link breaks. Read-only: it never
- * clears codes or sends anything but AT setup, mode 01, mode 03, `ATRV`, the gearbox read `21A0` and the fixed [PROBE_COMMANDS] and
+ * clears codes or sends anything but AT setup, mode 01, mode 03, `ATRV`, the fixed [enhanced] reads, H-1 gearbox read `21A0`, [PROBE_COMMANDS] and
  * [DRIVE_LOG_COMMANDS] (DESIGN.md). [lastProtocol] is the protocol number found in this car before, and [foundProtocol]
  * saves a new one. A request on [probeRequests] runs the Hyundai readings test between polls, only while [stopped], and
  * [probed] receives each run. While [recording], the drive recorder runs every [DRIVE_LOG_PERIOD_MS], moving or not,
@@ -49,6 +49,7 @@ class ObdSession(
     private val recording: () -> Boolean = { false },
     private val logged: suspend (DriveLogRow) -> Unit = {},
     private val hyundai: Boolean = false,
+    private val enhanced: List<EnhancedSensor> = emptyList(),
 ) {
     private val _state = MutableStateFlow(VehicleState())
     val state: StateFlow<VehicleState> = _state
@@ -79,32 +80,50 @@ class ObdSession(
         // The first request makes the adapter connect to the vehicle. With the ignition off it finds no protocol, so
         // keep asking: the head unit may start before the engine.
         var pids = ask("0100", SEARCH_MS)
-        while (pids !is Reply.Data) {
+        while (supportedPidRange(pids, 0x00) == null) {
             delay(IGNITION_RETRY_MS)
             pids = ask("0100", SEARCH_MS)
         }
         // Each range says whether the next one exists. A range that is not answered ends the list rather than the connection.
         val supported = supportedPids(pids, 0x00).toMutableSet()
         var base = 0x00
-        while (base < 0xC0 && base + 0x20 in supported) {
+        var discovery = PidDiscovery.Complete
+        while (base < 0xE0 && base + 0x20 in supported) {
             base += 0x20
-            val range = ask("01%02X".format(base)) as? Reply.Data ?: break
-            supported += supportedPids(range, base)
+            val range = supportedPidRange(ask("01%02X".format(base)), base)
+            if (range == null) {
+                discovery = PidDiscovery.Partial
+                break
+            }
+            supported += range
         }
         val number = protocolNumber((ask("ATDPN") as? Reply.Data)?.lines?.firstOrNull())
         if (number != null && number != known) foundProtocol(number)
         val can = isCan(number)
         val elevenBit = number == "6" || number == "8"
         if (elevenBit) ask(BROADCAST_HEADER)
-        val polled = Signal.entries.filter {
-            if (it == Signal.Atf) hyundai && elevenBit else it.pid == null || it.pid in supported
+        val enhancedBySignal = enhanced.filter {
+            number == "6" && it.signal in ENHANCED_SIGNALS &&
+                it.header.matches(Regex("ATSH[0-7][0-9A-F]{2}")) &&
+                it.command.matches(Regex("21[0-9A-F]{2}|22[0-9A-F]{4}"))
+        }.distinctBy { it.signal }.associateBy { it.signal }
+        val polled = Signal.entries.filter { signal ->
+            when (signal) {
+                Signal.Atf -> hyundai && elevenBit
+                in ENHANCED_SIGNALS -> signal in enhancedBySignal
+                else -> signal.pid == null || signal.pid in supported
+            }
         }
         _state.value = VehicleState(
             link = Link.Connected,
             protocol = (ask("ATDP") as? Reply.Data)?.lines?.firstOrNull(),
-            notReported = Signal.entries.toSet() - polled.toSet(),
+            notReported = Signal.entries.filter { signal ->
+                signal !in polled && (signal.pid == null || discovery == PidDiscovery.Complete || signal.pid < base)
+            }.toSet(),
             supported = supported.filter { it % 0x20 != 0 }.toSet(),
-            probe = if (elevenBit) ProbeState.Ready else ProbeState.Unavailable,
+            pidDiscovery = discovery,
+            enhancedSignals = enhancedBySignal.keys,
+            probe = if (hyundai && elevenBit) ProbeState.Ready else ProbeState.Unavailable,
         )
         connected()
         // A request left from before this connection is dropped: the owner asks again once the link is back.
@@ -147,6 +166,24 @@ class ObdSession(
 
         val asked = mutableMapOf<Signal, Long>()
         val misses = mutableMapOf<Signal, Int>()
+
+        /** One opt-in, read-only request; every outcome restores the functional CAN header. */
+        suspend fun enhancedTurn(sensor: EnhancedSensor): Boolean {
+            val raw = try {
+                val setup = ask(sensor.header, ECU_REPLY_MS) as? Reply.Data
+                if (setup?.lines?.contains("OK") == true) elm.send(sensor.command, ECU_REPLY_MS) else null
+            } finally {
+                val restored = ask(BROADCAST_HEADER) as? Reply.Data
+                if (restored?.lines?.contains("OK") != true) throw LinkLost("Unable to restore the vehicle polling header")
+            }
+            val value = sensor.decode(raw)
+            val signal = sensor.signal
+            val now = nowMs()
+            asked[signal] = now
+            misses[signal] = if (value != null) 0 else (misses[signal] ?: 0) + 1
+            if (value != null) _state.update { it.copy(samples = it.samples + (signal to Sample(value, now))) }
+            return value != null
+        }
 
         /** Takes one 21A0 reply as the ATF turn, whoever asked for it. */
         fun recordAtf(raw: String?) {
@@ -201,7 +238,7 @@ class ObdSession(
         var logDueMs = nowMs() + DRIVE_LOG_PERIOD_MS
         var logMisses = 0
         while (true) {
-            if (elevenBit && nowMs() >= logDueMs && recording()) {
+            if (hyundai && elevenBit && nowMs() >= logDueMs && recording()) {
                 val answered = logTurn()
                 // Like a signal the van does not answer, a silent recorder backs off to once a minute.
                 logMisses = if (answered) 0 else logMisses + 1
@@ -212,7 +249,7 @@ class ObdSession(
             val (signal, wait) = nextRequest(polled, asked, misses, nowMs())!!
             // The test runs between polls, on this loop, so only one writer ever talks to the adapter.
             if ((probeRequests.tryReceive().getOrNull() ?: withTimeoutOrNull(wait) { probeRequests.receive() }) != null) {
-                if (elevenBit && stopped()) {
+                if (hyundai && elevenBit && stopped()) {
                     probe()
                     // The test can outlast the silence limit, and the van answered it rather than the polls.
                     lastAnswerMs = nowMs()
@@ -221,6 +258,12 @@ class ObdSession(
             }
             if (signal == Signal.Atf) {
                 if (atfTurn()) lastAnswerMs = nowMs()
+                if (nowMs() - lastAnswerMs > SILENT_MS) throw LinkLost("The vehicle stopped answering")
+                continue
+            }
+            val enhancedSensor = enhancedBySignal[signal]
+            if (enhancedSensor != null) {
+                if (enhancedTurn(enhancedSensor)) lastAnswerMs = nowMs()
                 if (nowMs() - lastAnswerMs > SILENT_MS) throw LinkLost("The vehicle stopped answering")
                 continue
             }
@@ -245,6 +288,7 @@ class ObdSession(
     }
 
     private companion object {
+        val ENHANCED_SIGNALS = setOf(Signal.ExperimentalAtf, Signal.ExperimentalGear, Signal.ExperimentalSoot)
         const val REPLY_MS = 2_000L
         const val SEARCH_MS = 20_000L
         const val IGNITION_RETRY_MS = 5_000L
