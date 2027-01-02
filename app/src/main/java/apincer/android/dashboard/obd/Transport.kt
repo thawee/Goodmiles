@@ -13,7 +13,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A byte pipe to the adapter. Network, Bluetooth Classic and BLE adapters differ only here. */
 interface Transport : AutoCloseable {
@@ -25,8 +26,8 @@ interface Transport : AutoCloseable {
 
 /**
  * A socket stream: the network adapter or the Bluetooth serial port. A blocking connect or read never notices coroutine
- * cancellation, so a cancelled connect closes the socket, and one reader thread pumps bytes into a channel that a
- * cancelled read stops waiting on. The simulator exercises this code for both kinds of adapter.
+ * cancellation, so a cancelled connect or write closes the socket, and one reader thread pumps bytes into a channel
+ * that a cancelled read stops waiting on. The simulator exercises this code for both kinds of adapter.
  */
 abstract class StreamTransport : Transport {
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
@@ -62,9 +63,22 @@ abstract class StreamTransport : Transport {
         }
     }
 
-    override suspend fun write(bytes: ByteArray) = withContext(Dispatchers.IO) {
-        output.write(bytes)
-        output.flush()
+    // A socket-close error from the worker must not replace the caller's cancellation.
+    override suspend fun write(bytes: ByteArray) = supervisorScope {
+        val writing = async(Dispatchers.IO) {
+            output.write(bytes)
+            output.flush()
+        }
+        try {
+            // Reply timers start after the write, so a blocked socket needs its own deadline.
+            withTimeoutOrNull(5_000) { writing.await() } ?: throw LinkLost("Adapter write timed out")
+        } finally {
+            // Cancellation alone cannot interrupt OutputStream; closing releases the IO worker too.
+            if (!writing.isCompleted) {
+                writing.cancel()
+                close()
+            }
+        }
     }
 
     override suspend fun read(): ByteArray = try {

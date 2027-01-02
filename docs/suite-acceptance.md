@@ -70,6 +70,8 @@ The physical rows below remain open. Include daylight glare and night dimming, r
 | MusicMate | Play two tracks sharing an album URL on a test server. Confirm the successful cover is reused, a failed thumbnail can recover, and different albums show the correct image. Repeat after the ten-minute cache lifetime. Record time to first sound and buffering separately. |
 | Roam | On a disposable install save two generations of a trip queue. Simulate an unreadable current file and restart. Expect a recovery notice, the previous generation and one link to App status. Copy status and check for document names and pending counts only, without trip details or pairing addresses. Check failed writes stay visible until retry succeeds. Recovery copies are local and disappear when app data is cleared. |
 
+Record the [H1 first release check](van-test-log.md#h1-first-release-check) for each candidate before the longer endurance runs. Keep incomplete checks marked untested or blocked.
+
 ## Vehicle and endurance checks
 
 Perform setup and fault injection while parked or on a bench. Use a passenger to record observations during a drive. Use a disposable test profile for storage faults and upgrades. Back up records before testing.
