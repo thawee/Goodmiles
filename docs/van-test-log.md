@@ -11,12 +11,12 @@ Copy this file for each set of builds. Keep the filled copy and evidence private
 | Phone, Android version and iPad controller | |
 | Goodmiles version, revision and APK checksum | |
 | Cabin version, revision and APK checksum | |
-| Companion version, revision and APK checksum | |
+| Roam version, revision and APK checksum | |
 | OBD adapter, MusicMate server and installed sensors | |
 | Private backup location and last working versions | |
 
 - [ ] Verify the installed versions and checksums against the intended builds. A test on an older release only covers that release. Record any build change and rerun affected checks.
-- [ ] Export the Goodmiles maintenance records. If moving from Companion 1.x, follow the [migration guide](https://github.com/thawee/goodmiles-companion/blob/main/README.md#moving-from-companion-1x). Keep 1.x installed, restore into an empty Companion 2 before pairing, compare records and settings, then pair. Use only one copy to sync.
+- [ ] Export the Goodmiles maintenance records. If moving from Companion 1.x, follow the [migration guide](https://github.com/thawee/goodmiles-roam/blob/main/README.md#moving-from-companion-1x). Keep 1.x installed, restore into a fresh Roam installation before pairing, compare records and settings, then pair. Use only one copy to sync.
 - [ ] Before changing versions, record trip stops ___, waiting entries ___, fuel litres ___, total cost ___ and diesel price ___. After migration record the same five values ___. Investigate any difference before syncing.
 - [ ] Use a disposable profile for synthetic entries, failed writes and interrupted upgrades. Keep real records intact. Set up and interrupt connections while parked. A passenger records observations during driving.
 
@@ -26,7 +26,7 @@ Save one baseline before testing, another when something goes wrong and a third 
 
 - In **Cabin → Settings → System → Diagnostics**, refresh and tap the copy icon beside **System health**. The full **Copy report** includes logs and device details. Use the smaller report for the pilot. MusicMate stalls count interruptions after playback starts. Record audible skips, slow starts, missing artwork and controller failures separately.
 - In **Goodmiles → Connection details**, select a real Bluetooth or Wi-Fi source and tap **Save report**. Find the text file in Downloads. Compare completed reconnects and recovery time with your ignition stopwatch. The activity timer excludes the period before Android opens the screen.
-- In **Companion → App status**, choose **Copy status** or **Share report**. Check pending counts before going offline and after reconnecting. Refresh Cabin within a minute of a successful phone poll to compare the counts. With no recent report, check the phone directly.
+- In **Roam → App status**, choose **Copy status** or **Share report**. Check pending counts before going offline and after reconnecting. Refresh Cabin within a minute of a successful phone poll to compare the counts. With no recent report, check the phone directly.
 
 Treat missing samples as unknown. A zero count covers only the period and events the app could observe. The three startup timers measure different parts of startup. Use the same external launch test for comparisons.
 
@@ -62,7 +62,7 @@ Count ordinary starts and equivalent bench cycles separately. Continue over late
 
 Hold rollout for a crash, freeze, lost or duplicated record, missed alert, stale reading presented as live, unexpected relay action or playback resuming against the user's choice. Preserve the records and failure evidence. Reproduce while parked, retest the affected scenario on the fixed build and record the outcome. Redact pairing links, addresses and locations from shared evidence.
 
-- [ ] The intended release artifacts and update path were verified, including the Companion signing certificate and a data-preserving upgrade.
+- [ ] The intended release artifacts and update path were verified, including the Roam signing certificate and a data-preserving upgrade.
 - [ ] All checks and totals for the features being released have evidence. Any unverified features are explicitly excluded.
 - [ ] No release blocker remains open. The tested builds match the proposed release.
 

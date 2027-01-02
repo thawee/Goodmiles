@@ -20,7 +20,7 @@ Bring the named screen to the foreground before each command and dismiss any sys
    python3 tools/check_suite_screen.py cabin --serial "$HEAD_UNIT" --output cabin-denied.png --expect 'Map unavailable' --expect 'Allow access'
    ```
 
-3. Open Companion with no sensors configured and the Today summary visible. An unpaired test profile can log a fuel entry offline to show Today.
+3. Open Roam with no sensors configured and the Today summary visible. An unpaired test profile can log a fuel entry offline to show Today.
 
    ```sh
    python3 tools/check_suite_screen.py phone --serial "$PHONE" --output phone-today.png --expect 'No sensors configured'
@@ -68,7 +68,7 @@ The physical rows below remain open. Include daylight glare and night dimming, r
 | Goodmiles | Use a test adapter or the parked simulator. Disconnect, confirm stale gauges clear and open Connection details while parked. Retry now should skip the countdown. Save reports during a failure and after reconnecting. Check the counts, failure stage and sample age in Downloads. Exclude device addresses, raw adapter replies, locations and fault codes. |
 | Cabin | Note screen brightness and the keep-awake setting. From the dock open Camp, then Sleep, Blackout, tap to wake, Camp and Drive. Verify both display settings return to their original values. Check Battery and Van level remain accessible. No relay should switch during a mode change. |
 | MusicMate | Play two tracks sharing an album URL on a test server. Confirm the successful cover is reused, a failed thumbnail can recover, and different albums show the correct image. Repeat after the ten-minute cache lifetime. Record time to first sound and buffering separately. |
-| Companion | On a disposable install save two generations of a trip queue. Simulate an unreadable current file and restart. Expect a recovery notice, the previous generation and one link to App status. Copy status and check for document names and pending counts only, without trip details or pairing addresses. Check failed writes stay visible until retry succeeds. Recovery copies are local and disappear when app data is cleared. |
+| Roam | On a disposable install save two generations of a trip queue. Simulate an unreadable current file and restart. Expect a recovery notice, the previous generation and one link to App status. Copy status and check for document names and pending counts only, without trip details or pairing addresses. Check failed writes stay visible until retry succeeds. Recovery copies are local and disappear when app data is cleared. |
 
 ## Vehicle and endurance checks
 

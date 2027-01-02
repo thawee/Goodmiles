@@ -32,14 +32,14 @@ internal data class CompanionSyncBatch(
 
 /**
  * Pure-Kotlin JSON parser and idempotent merger for phone-logged pump fill-ups and service records
- * sent from Goodmiles Companion (`apply_companion_entries`). Avoids `android.util.JsonReader` so it is
+ * sent from Goodmiles Roam (`apply_companion_entries`). Avoids `android.util.JsonReader` so it is
  * directly unit-testable on the JVM without Android stubs.
  */
 internal object CompanionSync {
     /** The longest item name a backup accepts. */
     private const val MAX_ITEM_NAME = 200
 
-    /** The names Companion offers before it has imported the van's own list, where they differ from Goodmiles's names. */
+    /** The names Roam offers before it has imported the van's own list, where they differ from Goodmiles's names. */
     private val COMPANION_NAMES = mapOf("engine oil & filter" to "Engine oil", "atf fluid" to "Gearbox fluid")
 
     /** The item a phone record belongs to, or null when the car has none. Never a guess: a wrong item restarts its reminder. */
